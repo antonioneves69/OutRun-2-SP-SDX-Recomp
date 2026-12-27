@@ -2,7 +2,8 @@
 
    The force model is adapted from Endprodukt's OutRun 2 SP SDX work in
    njz3/linuxloader (src/loader/hardware/lindbergh/outrunFfb.c, first added in
-   a233e8a, tuned in 3eb035c, 5a12363, ddd7749 and 035f46d):
+   a233e8a, tuned in 3eb035c, 5a12363, ddd7749 and 035f46d). Starting effects
+   again after the wheel drops them follows their 3b4ea0d.
    https://github.com/njz3/linuxloader
    Linux Loader is licensed under CC BY-NC-SA 4.0, and this file is offered
    under the same terms: https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -18,7 +19,8 @@ enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
 enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0xc00,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 typedef struct {
  SDL_Haptic *dev;
- int id[W_COUNT],on[W_COUNT];
+ int id[W_COUNT],on[W_COUNT],status;
+ Uint32 asked[W_COUNT];
  SDL_HapticEffect sent[W_COUNT];
 } Wheel;
 static Wheel wheels[2];
@@ -55,6 +57,7 @@ static void wheelOpen(int slot){
  }
  Wheel *w=&wheels[slot];
  SDL_LockJoysticks();
+ w->status=!!(can&SDL_HAPTIC_STATUS);
  if(can&SDL_HAPTIC_GAIN)SDL_HapticSetGain(dev,100);
  if(can&SDL_HAPTIC_AUTOCENTER)SDL_HapticSetAutocenter(dev,0);
  for(int i=0;i<W_COUNT;i++){
@@ -92,6 +95,17 @@ static void wheelSet(Wheel *w,int i,const SDL_HapticEffect *e,int wanted){
  if(!wanted){
   if(w->on[i])SDL_HapticStopEffect(w->dev,w->id[i]);
   w->on[i]=0;return;
+ }
+ /* Windows can take exclusive access to the wheel away while the game runs. SDL
+    gets it back on the next update and reports success, but by then the wheel
+    has dropped its effects. Ask every quarter second and start them again. */
+ Uint32 now=SDL_GetTicks();
+ if(w->on[i]&&w->status&&now-w->asked[i]>=250){
+  w->asked[i]=now;
+  if(SDL_HapticGetEffectStatus(w->dev,w->id[i])<1){
+   static int told;if(told++<5)fprintf(stderr,"[wheel] effect %d had stopped, starting it again\n",i);
+   w->on[i]=0;
+  }
  }
  if(w->on[i]&&!memcmp(e,&w->sent[i],sizeof *e))return;
  if(SDL_HapticUpdateEffect(w->dev,w->id[i],(SDL_HapticEffect*)e)){
