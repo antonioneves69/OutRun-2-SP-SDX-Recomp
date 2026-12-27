@@ -10,11 +10,21 @@
    Changes: reads the car this runtime already uses for vibration, takes its
    gains from the Drivers & feedback page, and sends the effects through SDL2.
 
-   The forces come from the player's car, not from the drive board:
+   Wheel feedback selects where the forces come from:
+   - Physics: the player's car, as below;
+   - Original: what the game sends to the cabinet's wheel boards (or2_board.h);
+   - Combined: the car, with the game's kerb and impact pages on top.
+
+   The forces from the car:
    - tyres: a centring spring growing with speed, and a damper fading with it;
    - drift: the spring's centre moves to the counter-steer;
    - road: kerbs, rough ground and road edge, with a pull to the side left by;
-   - engine shake, a swing on gear changes, a kick and rattle on impacts. */
+   - engine shake, a swing on gear changes, a kick and rattle on impacts;
+   - in the menus, a notch for each move and a firmer one for a choice.
+
+   The game thread publishes a snapshot each frame. A thread turns it into
+   effects at 100 Hz, because the samples of the game's pages last 16 ms. */
+#include "or2_board.h"
 enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
 enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0xc00,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 typedef struct {
@@ -26,6 +36,8 @@ typedef struct {
 static Wheel wheels[2];
 /* Constant: + pushes right. Centre: -1 left .. 1 right. The rest: 0..1. */
 typedef struct {float constant,spring,saturation,centre,damper,sine,period;} WheelForces;
+/* Cleared before the forces stop, checked before each send. */
+static SDL_atomic_t wheelLive;
 static float unit(float v){return fminf(1,fmaxf(0,v));}
 
 static void wheelClose(int slot){
@@ -35,6 +47,7 @@ static void wheelClose(int slot){
  memset(w,0,sizeof *w);
  SDL_UnlockJoysticks();
 }
+static void wheelThreadStart(void);
 static void wheelOpen(int slot){
  static const Uint16 kinds[W_COUNT]={SDL_HAPTIC_CONSTANT,SDL_HAPTIC_SPRING,SDL_HAPTIC_DAMPER,SDL_HAPTIC_SINE};
  SDL_Joystick *joy=SDL_GameControllerGetJoystick(g_pad[slot]);
@@ -77,6 +90,7 @@ static void wheelOpen(int slot){
  }else{
   w->dev=dev;
   fprintf(stderr,"[wheel] player %d force feedback, effects %d %d %d %d\n",slot+1,w->id[0],w->id[1],w->id[2],w->id[3]);
+  wheelThreadStart();
  }
  SDL_UnlockJoysticks();
 }
@@ -87,7 +101,7 @@ static void wheelRelease(int slot){
  for(int i=0;i<W_COUNT;i++)if(w->dev&&w->on[i]){SDL_HapticStopEffect(w->dev,w->id[i]);w->on[i]=0;}
  SDL_UnlockJoysticks();
 }
-static void wheelStop(void){wheelRelease(0);wheelRelease(1);}
+static void wheelStop(void){SDL_AtomicSet(&wheelLive,0);wheelRelease(0);wheelRelease(1);}
 /* Steps of 1/256 so that tiny changes do not cost a device call. */
 static int level(float v){return (int)lrintf(fminf(1,fmaxf(-1,v))*256)*32767/256;}
 static void wheelSet(Wheel *w,int i,const SDL_HapticEffect *e,int wanted){
@@ -119,7 +133,7 @@ static void wheelSet(Wheel *w,int i,const SDL_HapticEffect *e,int wanted){
 static void wheelSend(int slot,const WheelForces *f){
  Wheel *w=&wheels[slot];
  SDL_LockJoysticks();
- if(w->dev){
+ if(w->dev&&SDL_AtomicGet(&wheelLive)){
   SDL_HapticEffect e=w->sent[W_CONSTANT];
   /* SDL's steering axis: a positive level pushes to the left. */
   e.constant.level=(Sint16)-level(f->constant);
@@ -158,10 +172,25 @@ typedef struct {
  int gear,crash;
  unsigned left,right;             /* ground codes under each side */
 } WheelCar;
+enum {FEEL_PHYSICS,FEEL_ORIGINAL,FEEL_COMBINED};
+/* What the game thread hands to the wheel thread. */
+typedef struct {
+ int source,race,menu;    /* menu: car or course selection */
+ int seat[2];             /* the seat each slot's wheel belongs to, -1 for none */
+ int slot;                /* the driver's */
+ int force,vibration,haptic[5];
+ float steering;
+ Uint32 at,since;         /* this frame, and the first after a break */
+ WheelCar car;
+} WheelFrame;
+static WheelFrame wheelFrame;
+static SDL_SpinLock frameLock;
+static SDL_atomic_t menuMoves,menuChoices;
 static struct {
  int seat,gear,crash,outside,shiftSign;
  float slide,lastSlide,noise,impact;
  Uint32 last,shiftAt,impactAt,seed;
+ int moves,choices,notchSign,choice;Uint32 notchAt;
 } feel={.seat=-1,.seed=0x9e3779b9u};
 
 static void shake(WheelForces *f,float strength,float period){
@@ -169,14 +198,15 @@ static void shake(WheelForces *f,float strength,float period){
 }
 /* The page's defaults give the original tuning, 100% of each effect. */
 static float share(int value,int normal){return (float)value/normal;}
-static WheelForces raceForces(const WheelCar *c,Uint32 now,float dt,float wheel){
+static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const BoardFeel *board){
+ const WheelCar *c=&s->car;float wheel=s->steering;
  WheelForces f={0};
- float master=share(current.vibration,defaults.vibration);
- float steer=share(current.force,defaults.force);
- float gearing=master*share(current.haptic[0],defaults.haptic[0]);
- float drift=share(current.haptic[1],defaults.haptic[1])*fminf(1,steer);
- float impacts=master*share(current.haptic[2],defaults.haptic[2]);
- float road=master*share(current.haptic[3],defaults.haptic[3]);
+ float master=share(s->vibration,defaults.vibration);
+ float steer=share(s->force,defaults.force);
+ float gearing=master*share(s->haptic[0],defaults.haptic[0]);
+ float drift=share(s->haptic[1],defaults.haptic[1])*fminf(1,steer);
+ float impacts=master*share(s->haptic[2],defaults.haptic[2]);
+ float road=master*share(s->haptic[3],defaults.haptic[3]);
  float pace=fminf(c->speed/160,1),roll=fminf(c->speed/80,1),push=0;
 
  /* An impact restarts the crash counter or makes the slide jump. */
@@ -226,39 +256,151 @@ static WheelForces raceForces(const WheelCar *c,Uint32 now,float dt,float wheel)
   push+=impacts*feel.impact*expf(-age/.12f);
   shake(&f,impacts*.25f*expf(-age/.15f),40);
  }
+ /* Pages 12 to 15 are the road's, the others knocks. + is left there. */
+ if(board&&board->page>=0)push-=board->level*(board->page>=12?road*.35f:impacts*.5f);
  f.constant=push;
  return f;
 }
+/* Held lightly in the centre. Each move of the menu knocks against the turn
+   that made it, or from alternate sides when the wheel is straight. */
+static WheelForces menuForces(const WheelFrame *s,Uint32 now){
+ WheelForces f={0};
+ float steer=share(s->force,defaults.force),master=share(s->vibration,defaults.vibration);
+ f.spring=(s->menu?.10f:.08f)*steer;f.saturation=f.spring*1.5f;f.damper=(s->menu?.03f:.02f)*steer;
+ int moves=SDL_AtomicGet(&menuMoves),choices=SDL_AtomicGet(&menuChoices);
+ if(moves!=feel.moves||choices!=feel.choices){
+  feel.choice=choices!=feel.choices;feel.notchAt=now;
+  feel.notchSign=s->steering>.05f?-1:s->steering<-.05f?1:feel.notchSign<0?1:-1;
+  feel.moves=moves;feel.choices=choices;
+ }
+ Uint32 age=now-feel.notchAt;
+ if(feel.notchAt&&age<60){
+  float v=master*(feel.choice?.12f:.08f);
+  if(age<(feel.choice?50u:35u))f.constant=v*feel.notchSign;
+  shake(&f,v*.6f,feel.choice?25:15);
+ }
+ return f;
+}
+/* The board's own forces. At the page's defaults, exactly what the game asks. */
+static WheelForces boardForces(const WheelFrame *s,const BoardFeel *b){
+ float steer=share(s->force,defaults.force),master=share(s->vibration,defaults.vibration);
+ int kind=b->page>=12?3:2;
+ WheelForces f={0};
+ f.constant=-(b->torque*steer+b->knock*master*share(s->haptic[kind],defaults.haptic[kind]));
+ f.spring=b->spring*steer;f.saturation=b->saturation*steer;f.centre=b->centre;
+ f.damper=b->damper*steer;f.sine=b->sine*master;f.period=b->period;
+ return f;
+}
+/* One pass over both wheels. Returns the time until the next one. */
+static int wheelStep(const WheelFrame *s,Uint32 now){
+ int wait=10,age=(int)(now-s->at);
+ /* A stuck game lets the wheel go. Forces return over 400 ms after any break. */
+ float scale=age>300?0:unit((int)(now-s->since)/400.f);
+ static Uint32 since;
+ if(since!=s->since){ /* what happened during the break is not felt later */
+  since=s->since;feel.seat=-1;
+  feel.moves=SDL_AtomicGet(&menuMoves);feel.choices=SDL_AtomicGet(&menuChoices);
+ }
+ for(int slot=0;slot<2;slot++){
+  if(s->seat[slot]<0)continue;
+  WheelForces f;BoardFeel b;
+  or2_board_feel(s->seat[slot],now,&b);
+  if(b.page>=0&&b.next<wait)wait=b.next<1?1:b.next;
+  if(s->source==FEEL_ORIGINAL)f=boardForces(s,&b);
+  else if(s->race){
+   const WheelCar *c=&s->car;int seat=s->seat[slot];
+   if(feel.seat!=seat){
+    feel.seat=seat;feel.gear=c->gear;feel.crash=c->crash;feel.slide=feel.lastSlide=c->slide;
+    feel.outside=0;feel.noise=feel.impact=0;feel.shiftAt=feel.impactAt=0;feel.last=now;
+   }
+   float dt=fminf((int)(now-feel.last)/1000.f,.1f);feel.last=now;
+   f=raceForces(s,now,fmaxf(dt,0),s->source==FEEL_COMBINED?&b:NULL);
+  }else f=menuForces(s,now);
+  if(s->source==FEEL_ORIGINAL||!s->race)feel.seat=-1;
+  if(s->race||s->source==FEEL_ORIGINAL){ /* a race's clicks are no menu's */
+   feel.moves=SDL_AtomicGet(&menuMoves);feel.choices=SDL_AtomicGet(&menuChoices);
+  }
+  f.constant=fminf(1,fmaxf(-1,f.constant))*scale;f.spring=unit(f.spring)*scale;
+  f.saturation=unit(f.saturation)*scale;f.damper=unit(f.damper)*scale;f.sine=unit(f.sine)*scale;
+  wheelSend(slot,&f);
+  if(slot==s->slot){
+   static float push,sine,spring;static Uint32 told;
+   push=fmaxf(push,fabsf(f.constant));sine=fmaxf(sine,f.sine);spring=fmaxf(spring,f.spring);
+   if(!told)told=now;
+   if(now-told>=20000){
+    fprintf(stderr,"[wheel] %s, 20 s peaks: push %.2f spring %.2f shake %.2f\n",
+     s->source==FEEL_ORIGINAL?"original":s->source==FEEL_COMBINED?"combined":"physics",push,spring,sine);
+    push=sine=spring=0;told=now;
+   }
+  }
+ }
+ return wait;
+}
+
+static SDL_sem *wheelWake,*wheelDone;
+static SDL_atomic_t wheelQuit;
+void or2_wheel_wake(void){
+ if(wheelWake&&SDL_AtomicGet(&wheelLive)&&SDL_SemValue(wheelWake)<1)SDL_SemPost(wheelWake);
+}
+static int wheelThread(void *unused){
+ (void)unused;
+ SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+ int wait=10;
+ while(!SDL_AtomicGet(&wheelQuit)){
+  if(SDL_AtomicGet(&wheelLive)){
+   SDL_AtomicLock(&frameLock);WheelFrame s=wheelFrame;SDL_AtomicUnlock(&frameLock);
+   wait=wheelStep(&s,SDL_GetTicks());
+   SDL_SemWaitTimeout(wheelWake,wait);
+  }else SDL_SemWait(wheelWake);
+ }
+ wheelStop();SDL_SemPost(wheelDone);
+ return 0;
+}
+static void wheelExit(void){
+ SDL_AtomicSet(&wheelQuit,1);SDL_SemPost(wheelWake);
+ SDL_SemWaitTimeout(wheelDone,500);
+}
+static void wheelThreadStart(void){
+ static int tried;if(tried++)return;
+ wheelWake=SDL_CreateSemaphore(0);wheelDone=SDL_CreateSemaphore(0);
+ SDL_Thread *t=wheelWake&&wheelDone?SDL_CreateThread(wheelThread,"Wheel",NULL):NULL;
+ if(!t){fprintf(stderr,"[wheel] no thread: %s\n",SDL_GetError());return;}
+ SDL_DetachThread(t);atexit(wheelExit);
+}
+/* Pack1's cues for a menu's cursor, the car and course carousels, a choice. */
+void or2_cue(unsigned sheet,unsigned cue){
+ if(sheet!=rd32(GVA(0x85a578c)+4))return;
+ if(cue==4||cue==49||cue==50)SDL_AtomicAdd(&menuMoves,1);
+ if(cue==52)SDL_AtomicAdd(&menuChoices,1);
+}
 static void wheel_effects(void){
- int seat=driver_id(),slot=pad_slot(seat),mode=rd32(GVA(0x8303cf4));
+ int seat=driver_id(),slot=pad_slot(seat),mode=rd32(GVA(0x8303cf4)),race=inRace();
+ or2_board_tick(race,seat);
  /* Modes below 10 are the attract, its demo race included. */
  int focus=split_id||(SDL_GetWindowFlags(g_win.win)&SDL_WINDOW_INPUT_FOCUS);
- wheelRelease(!slot);
- if(!g_pad[slot]||!wheelReady(slot))return;
- if(!focus||mode<10||retry_loading()){wheelStop();feel.seat=-1;return;}
- Uint32 now=SDL_GetTicks();
- WheelForces f={0};
- if(inRace()){
+ WheelFrame s={.seat={-1,-1},.slot=slot,.race=race,.menu=mode==10||mode==13};
+ s.source=or2_board_on()&&!or2_board_starting()?current.wheel:FEEL_PHYSICS;
+ if(g_pad[slot]&&wheelReady(slot))s.seat[slot]=seat;
+ /* On the cabinet the other seat's wheel moves too. */
+ if(s.source==FEEL_ORIGINAL&&!split_id&&!current.shared&&g_pad[0]&&g_pad[!slot]&&wheelReady(!slot))s.seat[!slot]=!seat;
+ if((s.seat[0]<0&&s.seat[1]<0)||!focus||mode<10||retry_loading()){wheelStop();return;}
+ if(race){
   unsigned car=GVA(0x8279da0);
   WheelCar c={(float)(int32_t)rd32(car+0x3ac),rdss(car+0x3d4)*10,rdss(car+0x3e4),
    (int16_t)rd16(car+0x172)*(360.f/65536),(int32_t)rd32(car+0x3c0),rd8(car+0x43b),
    rd32(car+0x404),rd32(car+0x408)};
-  if(!(c.speed>=0&&c.speed<600)||!(c.revs>=0&&c.revs<20000)){wheelStop();feel.seat=-1;return;}
+  if(!(c.speed>=0&&c.speed<600)||!(c.revs>=0&&c.revs<20000)){wheelStop();return;}
   if(!(c.throttle>=0&&c.throttle<=1))c.throttle=0;
-  if(feel.seat!=seat){
-   feel.seat=seat;feel.gear=c.gear;feel.crash=c.crash;feel.slide=feel.lastSlide=c.slide;
-   feel.outside=0;feel.noise=feel.impact=0;feel.shiftAt=feel.impactAt=0;feel.last=now;
-  }
-  float dt=fminf((now-feel.last)/1000.f,.1f);feel.last=now;
-  int x=SDL_GameControllerGetAxis(g_pad[slot],current.stick?SDL_CONTROLLER_AXIS_RIGHTX:SDL_CONTROLLER_AXIS_LEFTX);
-  f=raceForces(&c,now,dt,x/32767.f);
-  if(getenv("OR2_PROBE")&&g_frame%60==0)
-   fprintf(stderr,"[wheel] f%u %.0f km/h slide %.1f ground %x/%x crash %d push %.2f spring %.2f@%.2f damper %.2f sine %.2f/%.0f\n",
-    g_frame,c.speed,c.slide,c.left,c.right,c.crash,f.constant,f.spring,f.centre,f.damper,f.sine,f.period);
- }else{
-  /* Car and course selection: held lightly in the centre. */
-  float steer=share(current.force,defaults.force);
-  feel.seat=-1;f.spring=.09f*steer;f.saturation=.14f*steer;f.damper=.025f*steer;
+  s.car=c;
  }
- wheelSend(slot,&f);
+ if(g_pad[slot])s.steering=SDL_GameControllerGetAxis(g_pad[slot],current.stick?SDL_CONTROLLER_AXIS_RIGHTX:SDL_CONTROLLER_AXIS_LEFTX)/32767.f;
+ s.force=current.force;s.vibration=current.vibration;memcpy(s.haptic,current.haptic,sizeof s.haptic);
+ s.at=SDL_GetTicks();
+ SDL_AtomicLock(&frameLock);
+ s.since=SDL_AtomicGet(&wheelLive)&&s.at-wheelFrame.at<=300?wheelFrame.since:s.at;
+ wheelFrame=s;
+ SDL_AtomicUnlock(&frameLock);
+ SDL_AtomicSet(&wheelLive,1);
+ for(int i=0;i<2;i++)if(s.seat[i]<0&&wheelReady(i))wheelRelease(i);
+ or2_wheel_wake();
 }
