@@ -19,13 +19,16 @@ enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
 enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0xc00,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 typedef struct {
  SDL_Haptic *dev;
- int id[W_COUNT],on[W_COUNT],status;
- Uint32 asked[W_COUNT];
+ int id[W_COUNT],on[W_COUNT]; /* on until a stop succeeds */
+ Uint32 ran[W_COUNT];
  SDL_HapticEffect sent[W_COUNT];
 } Wheel;
 static Wheel wheels[2];
 /* Constant: + pushes right. Centre: -1 left .. 1 right. The rest: 0..1. */
 typedef struct {float constant,spring,saturation,centre,damper,sine,period;} WheelForces;
+/* An effect ends by itself unless it is refreshed, so a stop the wheel refuses
+   or a frozen game cannot leave a force applied. */
+enum {EFFECT_MS=1000,REFRESH_MS=400};
 static float unit(float v){return fminf(1,fmaxf(0,v));}
 
 static void wheelClose(int slot){
@@ -57,7 +60,6 @@ static void wheelOpen(int slot){
  }
  Wheel *w=&wheels[slot];
  SDL_LockJoysticks();
- w->status=!!(can&SDL_HAPTIC_STATUS);
  if(can&SDL_HAPTIC_GAIN)SDL_HapticSetGain(dev,100);
  if(can&SDL_HAPTIC_AUTOCENTER)SDL_HapticSetAutocenter(dev,0);
  for(int i=0;i<W_COUNT;i++){
@@ -67,7 +69,7 @@ static void wheelOpen(int slot){
   e->type=kinds[i];
   /* type, direction and length share their place in all four layouts. */
   e->constant.direction.type=SDL_HAPTIC_STEERING_AXIS;
-  e->constant.length=SDL_HAPTIC_INFINITY;
+  e->constant.length=EFFECT_MS;
   if(i==W_SINE)e->periodic.period=40;
   w->id[i]=SDL_HapticNewEffect(dev,e);
   if(w->id[i]<0)fprintf(stderr,"[wheel] effect %d: %s\n",i,SDL_GetError());
@@ -81,10 +83,17 @@ static void wheelOpen(int slot){
  SDL_UnlockJoysticks();
 }
 static int wheelReady(int slot){return wheels[slot].dev!=NULL;}
+/* A refused stop stays pending: the next one tries again. */
+static void wheelHalt(Wheel *w,int i){
+ if(!w->on[i])return;
+ if(!SDL_HapticStopEffect(w->dev,w->id[i])){w->on[i]=0;return;}
+ static int told;if(told++<5)fprintf(stderr,"[wheel] stop %d: %s\n",i,SDL_GetError());
+ if(!SDL_HapticStopAll(w->dev))memset(w->on,0,sizeof w->on);
+}
 static void wheelRelease(int slot){
  Wheel *w=&wheels[slot];
  SDL_LockJoysticks();
- for(int i=0;i<W_COUNT;i++)if(w->dev&&w->on[i]){SDL_HapticStopEffect(w->dev,w->id[i]);w->on[i]=0;}
+ for(int i=0;i<W_COUNT;i++)if(w->dev)wheelHalt(w,i);
  SDL_UnlockJoysticks();
 }
 static void wheelStop(void){wheelRelease(0);wheelRelease(1);}
@@ -92,29 +101,20 @@ static void wheelStop(void){wheelRelease(0);wheelRelease(1);}
 static int level(float v){return (int)lrintf(fminf(1,fmaxf(-1,v))*256)*32767/256;}
 static void wheelSet(Wheel *w,int i,const SDL_HapticEffect *e,int wanted){
  if(w->id[i]<0)return;
- if(!wanted){
-  if(w->on[i])SDL_HapticStopEffect(w->dev,w->id[i]);
-  w->on[i]=0;return;
- }
- /* Windows can take exclusive access to the wheel away while the game runs. SDL
-    gets it back on the next update and reports success, but by then the wheel
-    has dropped its effects. Ask every quarter second and start them again. */
+ if(!wanted){wheelHalt(w,i);return;}
+ /* Refreshing also restarts effects the wheel has dropped: Windows can take
+    exclusive access away while SDL goes on reporting success. */
  Uint32 now=SDL_GetTicks();
- if(w->on[i]&&w->status&&now-w->asked[i]>=250){
-  w->asked[i]=now;
-  if(SDL_HapticGetEffectStatus(w->dev,w->id[i])<1){
-   static int told;if(told++<5)fprintf(stderr,"[wheel] effect %d had stopped, starting it again\n",i);
-   w->on[i]=0;
-  }
- }
- if(w->on[i]&&!memcmp(e,&w->sent[i],sizeof *e))return;
- if(SDL_HapticUpdateEffect(w->dev,w->id[i],(SDL_HapticEffect*)e)){
+ int due=!w->on[i]||now-w->ran[i]>=REFRESH_MS;
+ if(!due&&!memcmp(e,&w->sent[i],sizeof *e))return;
+ if(SDL_HapticUpdateEffect(w->dev,w->id[i],(SDL_HapticEffect*)e)||
+    (due&&SDL_HapticRunEffect(w->dev,w->id[i],1))){
   static int told;if(told++<5)fprintf(stderr,"[wheel] update %d: %s\n",i,SDL_GetError());
   /* Never leave the last force applied after a failed update. */
-  SDL_HapticStopEffect(w->dev,w->id[i]);w->on[i]=0;return;
+  w->on[i]=1;wheelHalt(w,i);return;
  }
  w->sent[i]=*e;
- if(!w->on[i])w->on[i]=!SDL_HapticRunEffect(w->dev,w->id[i],1);
+ if(due){w->on[i]=1;w->ran[i]=now;}
 }
 static void wheelSend(int slot,const WheelForces *f){
  Wheel *w=&wheels[slot];
@@ -147,7 +147,7 @@ static int wheelTest(int slot,float strength){
   SDL_HapticEffect e=w->sent[W_SINE];
   e.periodic.magnitude=(Sint16)level(unit(strength));e.periodic.period=40;e.periodic.length=320;
   ok=!SDL_HapticUpdateEffect(w->dev,w->id[W_SINE],&e)&&!SDL_HapticRunEffect(w->dev,w->id[W_SINE],1);
-  w->on[W_SINE]=ok; /* stopped by stop_motors, resent by the next frame */
+  if(ok)w->on[W_SINE]=1; /* stopped by stop_motors, resent by the next frame */
  }
  SDL_UnlockJoysticks();
  return ok;
@@ -229,10 +229,16 @@ static WheelForces raceForces(const WheelCar *c,Uint32 now,float dt,float wheel)
  f.constant=push;
  return f;
 }
+/* In split screen either window may have the focus, as in split_log. */
+static int wheelFocus(void){
+ if(!split_id)return !!(SDL_GetWindowFlags(g_win.win)&SDL_WINDOW_INPUT_FOCUS);
+ DWORD pid=0;GetWindowThreadProcessId(GetForegroundWindow(),&pid);
+ return pid&&(pid==pair->pid[0]||pid==pair->pid[1]);
+}
 static void wheel_effects(void){
  int seat=driver_id(),slot=pad_slot(seat),mode=rd32(GVA(0x8303cf4));
  /* Modes below 10 are the attract, its demo race included. */
- int focus=split_id||(SDL_GetWindowFlags(g_win.win)&SDL_WINDOW_INPUT_FOCUS);
+ int focus=wheelFocus();
  wheelRelease(!slot);
  if(!g_pad[slot]||!wheelReady(slot))return;
  if(!focus||mode<10||retry_loading()){wheelStop();feel.seat=-1;return;}
