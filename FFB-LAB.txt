@@ -1,0 +1,47 @@
+SDX   /   WHEEL TEST 12                                  FFB LAB
+
+Windows x64. No game files, previous setup or SDL download required.
+Extract the folder first. Run FFB-Lab.exe. The tool does not read or
+change your game's wheel setup. Use the same PC mode and rotation in
+each test. Close the game and other wheel tools before testing.
+
+BEFORE YOU START
+
+Secure the base and use low driver strength. Keep hands on the rim
+and a hardware stop within reach. Do not test if the wheel is already
+moving by itself. Release SPACE to stop. F8 disables output until you
+close the lab. Stop immediately for unexpected motion or direction.
+The software cap limits commands. Actual torque depends on the base.
+
+1   Check the model. Tab selects a different supported wheel. R scans
+    again. Pedals, unknown USB IDs, duplicate bases and ambiguous axes
+    cannot be used for output. No automatic force or full rotation sweep.
+
+2   Press Enter at centre, left beyond -10%, right beyond +10%, then
+    centre. Do not turn to the physical stops. The X reading must go
+    negative to the left and positive to the right. If it does not,
+    stop and report the model, PC mode and axis behaviour.
+
+3   Begin at 2%. For the T300RS try 2 first (SDL Cartesian X). Compare
+    with 1 (SDL steering) and 3 (native DirectInput X). Use the same
+    strength for each test. L toggles between 2% and 5%. It never
+    starts a test. Keep driver strength low.
+
+4   P selects a 160 ms pulse. Centre the rim and hold SPACE once.
+    C selects a 550 ms software spring. Hold the rim 5 to 28% to
+    either side and hold SPACE once. It should pull towards centre.
+    Release SPACE to stop early. Wait a second between attempts.
+
+5   After each test press Y if you felt it or N if you did not.
+    S creates a new FFB-report-NNN.txt beside the EXE. Save before
+    closing. The report records the selected wheel, direction method,
+    command limit, peak request, driver status and your answers.
+    Review the report before sharing. There is no automatic upload.
+
+A status of playing means the driver accepted an effect. Only you can
+confirm that force reached the rim. If a method is unavailable, state
+which one. No other method is substituted in the lab.
+
+An idle, disconnected or unfocused window cannot start a force test.
+F8 stops game or lab commands only. External wheel firmware, hardware
+centering and driver effects operate independently.

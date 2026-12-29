@@ -254,6 +254,75 @@ static void t300Tests(void){
  assert(!SDL_JoystickDetachVirtual(si));assert(!SDL_JoystickDetachVirtual(ix));wtActive=0;
  puts("PASS T300RS preview, cancel, recalibrate, F + Enter, 7 buttons, steering, pedals, TH8A 1-6, reload, mismatches and invalid bank");
 }
+static void r3Grid(void){
+ const char *g="030007036e3400000500000000000000";
+ const char *bundle="MOZA R3 Racing Wheel and Pedals";
+ assert(!wtIdentify(0x346e,5,bundle)); /* original name-only path */
+ assert(wtR3Bundle(0x346e,5,"R3 Pedals",g,8,128,1));
+ assert(!wtR3Bundle(0x346e,5,"R3 Pedals",NULL,8,128,1));
+ assert(!wtR3Bundle(0x346e,5,"CRP2 pedals",g,8,128,1));
+ assert(!wtR3Bundle(0x346e,5,"Shifter",g,8,128,1));
+ assert(!wtR3Bundle(0x346e,5,bundle,g,7,128,1));
+ assert(!wtR3Bundle(0x346e,5,bundle,g,8,127,1));
+ assert(!wtR3Bundle(0x346e,5,bundle,g,8,128,0));
+ assert(!wtR3Bundle(0x346e,1,bundle,g,8,128,1));
+ assert(!wtR3Bundle(0x346e,0x11,bundle,g,8,128,1));
+ assert(!wtR3Bundle(1,5,bundle,g,8,128,1));
+ SDL_VirtualJoystickDesc v={0};
+ v.version=SDL_VIRTUAL_JOYSTICK_DESC_VERSION;v.type=SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+ v.vendor_id=0x346e;v.product_id=5;v.name=bundle;v.naxes=8;v.nbuttons=128;v.nhats=1;
+ int ix=SDL_JoystickAttachVirtualEx(&v);assert(ix>=0);
+ assert(wtFind()==ix&&wtModel(ix)==WT_R3&&wtCanForce(ix)&&SDL_IsGameController(ix));
+ SDL_Joystick *js=SDL_JoystickOpen(ix);assert(js);wtReport(ix,js);
+ FILE *log=fopen("Wheel-check.txt","r");assert(log);
+ char data[2048]={0};assert(fread(data,1,sizeof data-1,log)>0);fclose(log);
+ assert(strstr(data,"resolved model 3\nFFB profile MOZA R3 / ID check eligible"));
+ WTDraft slots[WT_SLOTS],d;char guid[33],path[MAX_PATH];wtDeviceGuid(ix,guid);assert(wtPath(path,guid));
+ wtProfiles(slots,&d,guid,8,ix);assert(d.model==WT_R3&&!d.noForce&&!d.p.gain);
+ calibrate(&d,js,NULL);
+ d.p.keys[1]=21;d.p.keys[4]=12;d.p.keys[5]=13;
+ assert(wtSaveAt(guid,&d.p,0));wtProfiles(slots,&d,guid,8,ix);
+ assert(!d.p.gain&&d.p.keys[1]==21&&d.p.keys[4]==12&&d.p.keys[5]==13);
+ wtCycleOutput(&d);assert(d.p.gain==5);
+ assert(wtSaveAt(guid,&d.p,0)&&wtLoad(guid,&d.p)&&wtInstall(guid,&d.p)&&wt.gain==5);
+ SDL_GameController *pad=SDL_GameControllerOpen(ix);assert(pad&&wtPad(pad));
+ for(int i=0;i<4;i++){
+  int mask=1<<i;
+  SDL_FlushEvents(SDL_FIRSTEVENT,SDL_LASTEVENT);
+  assert(!SDL_JoystickSetVirtualHat(js,0,mask));SDL_GameControllerUpdate();
+  SDL_Event e;int raw=0,logical=0;
+  while(SDL_PollEvent(&e)){
+   if(e.type==SDL_JOYHATMOTION){
+    assert(wtMenuPOV(&e)==(i==0?-1:i==2?1:0));raw++;
+    e.jhat.which++;assert(!wtMenuPOV(&e));e.jhat.which--;
+    e.jhat.hat=1;assert(!wtMenuPOV(&e));e.jhat.hat=0;
+    wt.keys[1]=WT_BUTTONS+i;assert(!wtMenuPOV(&e));wt.keys[1]=21;
+   }
+   if(e.type==SDL_CONTROLLERBUTTONDOWN){
+    assert(i==1||i==3);
+    assert(e.cbutton.button==(i==1?SDL_CONTROLLER_BUTTON_DPAD_RIGHT:SDL_CONTROLLER_BUTTON_DPAD_LEFT));logical++;
+   }
+  }
+  assert(raw==1&&logical==(i%2));
+  assert(wtCabinetPOV(pad,1)==(i==0?-1:i==2?1:0));
+  assert(!wtCabinetPOV(pad,0));
+  assert(!SDL_GameControllerGetButton(pad,SDL_CONTROLLER_BUTTON_DPAD_UP));
+  assert(!SDL_GameControllerGetButton(pad,SDL_CONTROLLER_BUTTON_DPAD_DOWN));
+  assert(!SDL_JoystickSetVirtualHat(js,0,0));SDL_GameControllerUpdate();
+ }
+ for(int j=0;j<3;j++){
+  int key=j==2?21:12+j;
+  assert(!SDL_JoystickSetVirtualButton(js,key,1));SDL_GameControllerUpdate();
+  assert(SDL_GameControllerGetButton(pad,j==0?SDL_CONTROLLER_BUTTON_DPAD_UP:j==1?SDL_CONTROLLER_BUTTON_DPAD_DOWN:SDL_CONTROLLER_BUTTON_A));
+  assert(!SDL_JoystickSetVirtualButton(js,key,0));SDL_GameControllerUpdate();
+ }
+ v.name="MOZA R3";
+ int dup=SDL_JoystickAttachVirtualEx(&v);assert(dup>=0&&!wtCanForce(ix)&&!wtCanForce(dup));
+ assert(!SDL_JoystickDetachVirtual(dup));
+ SDL_GameControllerClose(pad);SDL_JoystickClose(js);assert(!SDL_JoystickDetachVirtual(ix));wtActive=0;
+ assert(!remove(path));
+ puts("PASS #15 R3 combined 8/128/1, auto detection, save / reload 5%, POV menu, paddles, A, duplicates and accessories");
+}
 static void checkR3(int count){
  SDL_VirtualJoystickDesc v={0};
  v.version=SDL_VIRTUAL_JOYSTICK_DESC_VERSION;v.type=SDL_JOYSTICK_TYPE_WHEEL;
@@ -349,6 +418,7 @@ int main(void){
   SDL_Quit();return 2;
  }
  wcscpy(localRoot.path,L".");
+ r3Grid();
  if(!SDL_NumJoysticks()){t300Tests();checkR3(127);checkR3(128);}
  else puts("SKIP R3 and T300RS full launcher test with physical devices present");
  assert(wtCRPKind(0x346e,1,"MOZA CRP")==1);

@@ -517,8 +517,9 @@ static unsigned pad_bits(SDL_GameController *p, int *coin,unsigned blocked)
     if(!(blocked&(1u<<5)) && pedal(p,5)>16000)b|=CAB_P1_TRIGGER;
     if(!(blocked&(1u<<3)) && !(inRace()&&(wtPad(p)||current.pad[3]==SDL_CONTROLLER_BUTTON_START))
        && pedal(p,3)>16000)b|=CAB_P1_START;
-    if(!(blocked&(1u<<6)) && pedal(p,6)>16000)b|=CAB_P1_UP;
-    if(!(blocked&(1u<<7)) && pedal(p,7)>16000)b|=CAB_P1_DOWN;
+    int menuPOV=wtCabinetPOV(p,wtActive&&!inRace()&&!notice_active());
+    if(!(blocked&(1u<<6)) && (menuPOV<0||pedal(p,6)>16000))b|=CAB_P1_UP;
+    if(!(blocked&(1u<<7)) && (menuPOV>0||pedal(p,7)>16000))b|=CAB_P1_DOWN;
     int usedX=0;for(int n=0;n<PAD_COUNT;n++)if(current.pad[n]==SDL_CONTROLLER_BUTTON_X)usedX=1;
     if(!notice_active() && !usedX && SDL_GameControllerGetButton(p,SDL_CONTROLLER_BUTTON_X))b|=CAB_P1_BUTTON3;
     if(!notice_active() && SDL_GameControllerGetButton(p,SDL_CONTROLLER_BUTTON_B))b|=CAB_P1_BUTTON2;
@@ -1392,7 +1393,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 11 / 0.8.0-rc5-wheel11 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 12 / 0.8.0-rc5-wheel12 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     wtFromLauncher();
     if(wtActive&&!wtMethodSaved){
       for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtIndex(ix)&&wtCanForce(ix)){
@@ -2849,6 +2850,8 @@ static int hotd4_pause_loop(int w, int h)
                     if(sc==current.keys[OR_SERVICE])move=1;
                     if(sc==current.keys[OR_TEST])select=1;
                 }
+            }else if(e.type==SDL_JOYHATMOTION){
+                move=wtMenuPOV(&e);
             }else if(e.type==SDL_CONTROLLERBUTTONDOWN){
                 int k=e.cbutton.button;back=k==SDL_CONTROLLER_BUTTON_B;
                 if(page==HOME&&k==SDL_CONTROLLER_BUTTON_START&&inRace())break;
@@ -3078,6 +3081,7 @@ static int hotd4_pause_loop(int w, int h)
 
 
         wtCompareEnd();stop_motors();photo_stop_drag(&menu);
+        if(inRace())wtBoundary.resume=1;
         raw_suspended=0;raw_release();
         host_guest_clock_pause(0);
         fprintf(stderr, "[pause] closed at frame %u (action %d)\n", g_frame, action);
@@ -3147,6 +3151,8 @@ static void frame_gl(void *arg)
     }
 #endif
     extern void or2_music_active(int);or2_music_active(playing()>=0);
+    extern void or2_road_motion(int,int);
+    or2_road_motion(inRace()&&!retry_loading(),(int)rd32(GVA(0x8279da0)+0x3ac));
     if(split_id&&g_frame%150==0&&getenv("OR2_PROBE"))fprintf(stderr,"[vs-input] f%u mask%ld gas%u\n",g_frame,pair->keys[0]|pair->keys[1],or2_axis(1));
     if(pair)InterlockedExchange(&pair->racing[split_id-1],inRace());
     split_log();taEnd(rd32(GVA(0x8303cf4)));driver_tick();finish_pair();if(!split_id)record_frame();

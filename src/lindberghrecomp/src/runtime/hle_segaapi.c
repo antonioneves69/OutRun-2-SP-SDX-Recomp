@@ -89,6 +89,33 @@ void or2_mix_levels(int music,int engine,int fx,int voice,int skid){
  SDL_AtomicSet(&busGain[0],music);SDL_AtomicSet(&busGain[1],engine);SDL_AtomicSet(&busGain[2],fx);SDL_AtomicSet(&busGain[3],voice);
 }
 void or2_music_active(int on){SDL_AtomicSet(&songActive,on);}
+/* PlayRoadCondition receives ICS players 5 and 4. Fade in those two
+   loops at the first roll only. Never read guest memory on the mixer
+   thread, and never gate the engine, announcer, music or skid bus. */
+static SDL_atomic_t roadMute;
+/* PlayCheer uses ICS 2. Three loud, sustained crowd voices can
+   mask idle on the grid even when neither surface voice is playing.
+   Ease the crowd back over about half a second once the car moves. */
+static float crowdLevel(float level,int opening,int frames){
+ float goal=.125f+.875f*(opening*.01f);
+ float step=(float)frames/(level>goal?7200.f:24000.f);
+ return level>goal?fmaxf(goal,level-step):fminf(goal,level+step);
+}
+static int roadOpening(int *rolling,int race,int speed){
+ if(!race){*rolling=0;return 100;}
+ if(*rolling)return 100;
+ if(speed<0||speed>=600)return 0;
+ if(speed>=8){*rolling=1;return 100;}
+ return (speed*100+4)/8;
+}
+void or2_road_motion(int race,int speed){
+ static int rolling,previous=-1;
+ int gain=roadOpening(&rolling,race,speed);
+ SDL_AtomicSet(&roadMute,100-gain);
+ if(gain!=previous&&getenv("OR2_PROBE"))
+  fprintf(stderr,"[road-audio] race %d speed %d surface gain %d%%\n",race,speed,gain);
+ previous=gain;
+}
 /* Jennifer_VGA: stream 0 carries songs and beach ambience. Mono CRI
    voices have an owner at +0x64. PlayEngine uses ICS players 0 and 1.
    Resolve ownership on the guest thread when a voice is (re)assigned. */
@@ -96,6 +123,8 @@ static int voice_bus(uint32_t user){
  if(user==GVA(0x08927a68))return 0;
  if(user>=GVA(0x08932000)&&user<GVA(0x08960000)){
    uint32_t owner=rd32(user+0x64);
+   if(owner&&owner==rd32(GVA(0x085a5768)))return 6;
+   if(owner&&(owner==rd32(GVA(0x085a5770))||owner==rd32(GVA(0x085a5774))))return 5;
    for(int i=0;owner&&i<32;i++)
     if(owner==rd32(GVA(0x085a56e0)+i*4))return SDL_AtomicGet(&voiceMask[i])?3:2;
    /* SDX PlaySkid uses ICS player 3. Players 4/5 handle the road
@@ -168,7 +197,12 @@ static void mix(void *ud, Uint8 *stream, int len)
     mixed_frames += (unsigned)frames;
     memset(stream, 0, (size_t)len);
     LOCK();
-    float gain[5];for(int i=0;i<5;i++)gain[i]=SDL_AtomicGet(&busGain[i])*.01f;
+    float gain[7];for(int i=0;i<5;i++)gain[i]=SDL_AtomicGet(&busGain[i])*.01f;
+    int opening=100-SDL_AtomicGet(&roadMute);
+    gain[5]=gain[2]*opening*.01f;
+    static float crowd=1.f;
+    crowd=crowdLevel(crowd,opening,frames);
+    gain[6]=gain[2]*crowd;
     radioMix(out,frames,gain[0]*.63f);
     if(!SDL_AtomicGet(&songActive))gain[0]=gain[2];
     else if(deck.wanted)gain[0]=0;

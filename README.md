@@ -2,7 +2,24 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
-## Wheel Test 11
+## Wheel Test 12
+
+**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel12.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
+
+### Six changes for this test
+
+1. **Race start** stops previous commands, releases the old effects and opens the calibrated wheel again on entry to a race or restart. The first valid frame ramps up from zero. A cutoff stays latched.
+2. **Compare force methods** on the same wheel without game files. Select **2** for SDL Cartesian X, **1** for SDL steering or **3** for native DirectInput. Use the same pulse or spring, rim position and limit. Press **Y** or **N** after each test and **S** to save your report.
+3. **Menu recovery** renews the binding on return to a race. Check the entry, fresh binding and 1500 ms lines in the wheel log. The driver can report playback even if you feel nothing.
+4. **FFB Lab** is a standalone x64 executable with static SDL2. It requires a recognised USB ID, distinct device and verified X movement. The game still uses the normal launcher calibration. The lab starts at 2% and never runs a test automatically.
+5. **Wheel direction** uses an explicit X vector on recognised Thrustmaster T300, T248, T150 and TMX USB modes and MOZA R3 (346e:0005) with a single force axis. The R12 profile is unchanged. For comparison see [Driveclub notes on the MOZA R3](https://github.com/OverkillLabs3/driveclub-recomp/blob/main/src/runtime_logiwheel.inc). The game logs any fallback to the steering selector. The lab keeps both methods separate.
+6. **Countdown audio** lowers the crowd by about 18 dB and holds both road channels at zero on the stationary grid. They fade back in as the car rolls. Later stops retain normal levels. Please report any remaining noise at the number 2, especially with the accelerator released.
+
+**T300RS testers** can reuse an existing exported `Wheel-share.txt` with the same pedal source. Copy it to the new `Local` folder, press **W** then **I**, check the meters and save with **Enter**. Keep the driver at 270 degrees if that is your usual setting. At 90 degrees from centre, about 67% is expected.
+
+All physical feedback changes remain experimental. Tests with simulated devices do not establish the torque or direction felt on real hardware. To compare the in-game methods use **Drivers & feedback → FFB method & setup → Compare methods**. The lab uses the first raw axis. An alternate steering axis in the game's saved calibration does not change this requirement.
+
+### Wheel setup
 
 Extract the portable ZIP to a new folder. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to calibrate the axes. Keep wheel output off until the controls work. Start with low driver strength and the **5%** game limit. **F8** cuts game forces for this session. Stop immediately if the wheel pulls away from centre.
 
@@ -21,7 +38,9 @@ Classic retains driver effects. The wizard, steering curves, adaptive minimum, d
 
 ## MOZA R3 input test
 
-Wheel Test 11 includes the Wheel Test 10 R3 input changes. Physical R3 feedback is unconfirmed.
+Wheel Test 12 recognises the combined R3 layout reported in [#15](https://github.com/davidptrssvea/OutRun-2-SP-SDX-Recomp/issues/15#issuecomment-8195910994) even when the product name triggers the accessory filter. Check for **resolved model 3** and **MOZA R3** in the scan report. The fallback requires USB 346e:0005, 8 axes, 128 buttons, 1 hat and a matching device signature or combined wheel and pedal name. Duplicate bases block output. Physical R3 feedback is unconfirmed.
+
+The second binding, **Enter / A (View in race)**, confirms menu selections. Unassigned POV 1 up/down now navigate the launcher, pause and arcade menus even when paddles are mapped to both shifts. Explicit POV bindings take priority. Your existing bindings are kept.
 
 1. Press **W** in the launcher. Check the selected wheel, calibrate steering and both pedals, then leave game FFB off while testing buttons.
 2. On the input preview, press each control separately. Check the last input shown under the meters. **Button 127** means SDL index 126. A directional switch may show as **POV 1 Up**. Return it to centre between directions.
@@ -33,7 +52,7 @@ Wheel Test 11 includes the Wheel Test 10 R3 input changes. Physical R3 feedback 
 
 This experimental build includes the RC5 Fix 3 input monitor, calibration and offline setup. It adds a way to feel corner entry and the transition to a slide through the steering spring. It estimates grip from steering, speed and the car's slide angle. The arcade game does not supply individual tyre loads here.
 
-1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel11.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
+1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel12.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
 2. In **Pit stop → Drivers & feedback**, choose **Physics** or **Combined**. **Original** keeps the arcade board response. Open **FFB method & setup → Tyre feel** and choose **Apply settings**.
 3. Drive the same bend with **Off** and **Medium** at similar speed. Keep the car, force limit, boost, centring strength and method the same. Compare how the wheel loads up when turning in, how the resistance changes as the car slides and how it settles when you straighten out.
 
@@ -72,7 +91,7 @@ This kit opens at the live input preview for a fresh Thrustmaster T300RS setup m
 
 ## Compare wheel feedback from the pause menu
 
-The following setup steps also apply to Wheel Test 11. Start with **Start.exe**, supply your own game files, then press **W** in the launcher. Centre the wheel, calibrate the axes and check the pedal meters with forces off. Press **F** to cycle Off, 5%, 10% and 20%. Save with **Enter**. Keep the driver at a low setting and begin at **5%** in the game. **F8** cuts game output for the session. Stop immediately if the wheel pulls away from centre.
+The following setup steps also apply to Wheel Test 12. Start with **Start.exe**, supply your own game files, then press **W** in the launcher. Centre the wheel, calibrate the axes and check the pedal meters with forces off. Press **F** to cycle Off, 5%, 10% and 20%. Save with **Enter**. Keep the driver at a low setting and begin at **5%** in the game. **F8** cuts game output for the session. Stop immediately if the wheel pulls away from centre.
 
 Open **Pause → Drivers & feedback → FFB method & setup**. Select a method and **Apply settings**. Back cancels edits on this page. With no saved method, recognised Logitech and Thrustmaster profiles start on **Enhanced**. Other profiles start on Classic. A saved method, including Classic, takes priority across the installation. Choosing a method leaves the launcher force limit unchanged.
 
@@ -129,7 +148,7 @@ Choose Single Player and leave **Wheel feedback** at **Physics**. Use **Test vib
 
 Drive a gentle bend and cross a road edge. Repeat with the next **FFB method** at the same game and driver limits. **Wheel tuning** remains independent. Base, Centre, Road and Both adjust the response in Physics and Combined. Auto picks Both for recognised G29/G920/G923/T300 IDs and Base otherwise. **Wheel feedback** selects the source. Original and Combined may need a restart to initialise the cabinet boards.
 
-Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 11. Keep private paths, full logs, game files and `Local` off GitHub.
+Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 12. Keep private paths, full logs, game files and `Local` off GitHub.
 
 Hardware comparisons are pending. With MinGW-w64 and SDL2 headers on Windows, run `python src/check_wheel.py` for the mock SDL and DirectInput tests. They exercise limits, direction, driver faults, focus loss and expiry without game files or a physical wheel.
 
@@ -271,7 +290,7 @@ Single Player and Split Screen have been exercised with virtual devices. Physica
 
 ## Your local copy
 
-Everything created during use stays under **Local**. Move the entire extracted folder while the game is closed. Make one shortcut to Start.exe. Recreate that shortcut after moving if necessary.
+Game files and settings created during use stay under **Local**. The separate lab writes reports beside FFB-Lab.exe only when you press S. Move the entire extracted folder while the game is closed. Make one shortcut to Start.exe. Recreate that shortcut after moving if necessary.
 
 * **Local/OutRun.ini** and **Local/display.txt** store your preferences. **Local/Backups** contains settings snapshots. Restore settings loads the previous snapshot and saves your current settings first.
 * The launcher, driver profiles, records, ghost runs, photos and custom music all live under Local. Put your own music in **Local/Custom Radio**. The pause menu contains graphics, controls, sound, arcade settings, camera, photo and Time Attack options.

@@ -16,12 +16,17 @@ static void wtReport(int selected, SDL_Joystick *js){
  if(!f)return;
  SDL_version version;SDL_GetVersion(&version);
  int count=SDL_NumJoysticks();
- fprintf(f,"SDX Wheel Test 11 / SDL %u.%u.%u / devices=%d\n",
+ fprintf(f,"SDX Wheel Test 12 / SDL %u.%u.%u / devices=%d\n",
    version.major,version.minor,version.patch,count);
  for(int i=0;i<count;i++){
    fprintf(f,"Device %d VID=%04x PID=%04x model=%d gamepad=%d%s\n",i,
     SDL_JoystickGetDeviceVendor(i),SDL_JoystickGetDeviceProduct(i),
     wtModel(i),SDL_IsGameController(i),i==selected?" selected":wtShifter(i)?" TH8A":wtCRP(i)==2?" CRP2 pedals":wtCRP(i)?" CRP family pedals":"");
+ }
+ if(js&&selected>=0&&SDL_JoystickGetDeviceVendor(selected)==0x346e&&SDL_JoystickGetDeviceProduct(selected)==5){
+   int named=wtIdentify(0x346e,5,SDL_JoystickName(js));
+   fprintf(f,"R3 check: %s / named model %d / resolved model %d\n",
+       named==WT_R3?"USB ID":wtModel(selected)==WT_R3?"combined wheel layout":"unverified layout",named,wtModel(selected));
  }
  if(js&&selected>=0)fprintf(f,"FFB profile %s / ID check %s\n",wtPreset(wtModel(selected))->name,
      wtCanForce(selected)?"eligible (driver support not tested)":wtForceCheck(selected)==WT_DUPLICATE?
@@ -286,7 +291,7 @@ static void wtCapture(WTDraft *d){
  }
  d->stage++;
 }
-static const wchar_t *wtActions[]={L"Start / pause",L"Select / View",L"Back  /  B",L"Extra pause",L"Shift up",L"Shift down",L"Insert coin",L"Previous track in race",L"Next track in race"};
+static const wchar_t *wtActions[]={L"Start / pause",L"Enter / A  (View in race)",L"Back  /  B",L"Extra pause",L"Shift up",L"Shift down",L"Insert coin",L"Previous track in race",L"Next track in race"};
 static void wtBind(WTDraft *d,int key){
  if(d->button<0||d->button>=WT_KEYS||key< -1||key>=WT_INPUTS)return;
  if(key>=0)for(int j=0;j<WT_KEYS;j++)if(j!=d->button&&d->p.keys[j]==key){
@@ -340,7 +345,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
  const wchar_t *hint[]={L"Cycle each pedal once, then release both.",L"Hold the left limit you want to use.",L"Hold the right limit you want to use.",L"Straighten up and hold full throttle.",L"Release the gas and hold full brake.",L"Try the wheel and both pedals."};
 
  wchar_t s[128];sunset_drive(dc);
- label(dc,78,40,19,0,ICE,L"S D X     /     W H E E L     T E S T     1 1");
+ label(dc,78,40,19,0,ICE,L"S D X     /     W H E E L     T E S T     1 2");
  label(dc,80,74,55,1,PINK,L"Wheel setup");label(dc,76,69,55,1,WHITE,L"Wheel setup");
  if(!deviceName){
    label(dc,78,189,34,1,GOLD,L"No preset detected");

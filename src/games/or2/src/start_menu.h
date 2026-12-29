@@ -407,6 +407,8 @@ static int menu(void){
        if(b==SDLK_SPACE)k=0;
        if(b==SDLK_RETURN||b==SDLK_KP_ENTER)k='S';
      }
+   }else if(e.type==SDL_JOYHATMOTION&&SDL_GetTicks()-opened>220){
+     int move=wtMenuPOV(&e);k=move<0?'U':move>0?'D':0;
    }else if(e.type==SDL_CONTROLLERBUTTONDOWN&&SDL_GetTicks()-opened>220){
      int b=e.cbutton.button;
      k=b==SDL_CONTROLLER_BUTTON_DPAD_DOWN?'D':b==SDL_CONTROLLER_BUTTON_DPAD_UP?'U':b==SDL_CONTROLLER_BUTTON_DPAD_LEFT?'L':b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT?'R':b==SDL_CONTROLLER_BUTTON_A||b==SDL_CONTROLLER_BUTTON_START?'E':b==SDL_CONTROLLER_BUTTON_B?'Q':b==SDL_CONTROLLER_BUTTON_X?'X':0;

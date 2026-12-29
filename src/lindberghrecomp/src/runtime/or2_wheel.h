@@ -81,6 +81,7 @@ static void wheelClose(int slot){
  SDL_LockJoysticks();
  if(w->dev||w->native.effect){
   wtHalt(w);
+  if(w->pending){fprintf(stderr,"[wheel] stop unconfirmed, no rebind\n");SDL_AtomicSet(&wheelCut,1);}
   if(w->dev)SDL_HapticClose(w->dev);
   wtDIRelease(&w->native);
  }
@@ -88,14 +89,14 @@ static void wheelClose(int slot){
  SDL_UnlockJoysticks();
 }
 static int wheelThreadStart(void);
-/* SDL2's DirectInput steering selector forces one axis and a zero
-   direction vector. For these single-axis G HUB devices the Cartesian
-   selector still uses exactly one axis and can specify a unit vector.
-   Never select Cartesian on multi-axis devices (it would include pedals). */
+/* SDL2 translates STEERING_AXIS to Cartesian direction zero.
+   On verified single-actuator wheels request X explicitly. */
 static int wheelUseX(int vid,int pid,int axes){
- if(axes!=1||vid!=0x046d)return 0;
+ if(axes!=1)return 0;
  int model=wtIdentify(vid,pid,NULL);
- return model==920||model==923||model==WT_RS50;
+ return (vid==0x346e&&pid==5&&model==WT_R3)||
+        (vid==0x046d&&(model==920||model==923||model==WT_RS50))||
+        (vid==0x044f&&(model==300||model==248||model==150||model==WT_TMX));
 }
 static int wheelReady(int slot){
  return wheels[slot].dev!=NULL||wheels[slot].native.effect!=NULL;
@@ -111,7 +112,9 @@ static void wheelOpenAs(int slot,WTControl output){
  w->control=output;w->driver=-1;
  int method=w->control.method;
  int vid=SDL_JoystickGetVendor(joy),pid=SDL_JoystickGetProduct(joy);
- w->model=wtOutputModel(vid,pid,SDL_JoystickName(joy));
+ int ix=-1;
+ for(int j=0;j<SDL_NumJoysticks();j++)if(SDL_JoystickGetDeviceInstanceID(j)==SDL_JoystickInstanceID(joy)){ix=j;break;}
+ w->model=wtDeviceModel(ix,1);
  /* The rotation wizard can suggest a curve with forces disabled. */
  if(!wt.gain){fprintf(stderr,"[wheel] game FFB off, driver centring unchanged\n");return;}
  w->requested=1;
@@ -119,8 +122,6 @@ static void wheelOpenAs(int slot,WTControl output){
   fprintf(stderr,"[wheel] %04x:%04x unavailable or input only\n",vid,pid);return;
  }
  if(w->model==WT_RS50||w->model==WT_R12||w->model==WT_R3){
-  int ix=-1;
-  for(int j=0;j<SDL_NumJoysticks();j++)if(SDL_JoystickGetDeviceInstanceID(j)==SDL_JoystickInstanceID(joy)){ix=j;break;}
   if(!wtCanForce(ix)){fprintf(stderr,"[wheel] ambiguous direct drive device\n");return;}
   fprintf(stderr,"[wheel] %s %04x:%04x / race boost %d%% / spring %d%% / damping %d%%\n",
     wtPreset(w->model)->name,vid,pid,100+25*w->control.boost,wt.spring,wt.damper);
@@ -275,7 +276,8 @@ static void wheelSet(Wheel *w,int i,const SDL_HapticEffect *e,int wanted){
     immediately on this family. Poll steady effects at 25 ms and renew
     before expiry even when the driver cannot answer status queries. */
  int check=w->status&&!refresh&&(now-w->checked[i]>=25||
-             (changed&&(w->model==920||w->model==923)));
+             (changed&&(w->model==920||w->model==923||w->model==300||w->model==248||
+                        w->model==150||w->model==WT_TMX)));
  if(!refresh&&!changed&&!check)return;
  int failed=changed&&SDL_HapticUpdateEffect(w->dev,w->id[i],(SDL_HapticEffect*)e)<0;
  int dropped=0;
@@ -297,7 +299,9 @@ static void wheelSet(Wheel *w,int i,const SDL_HapticEffect *e,int wanted){
  if(!failed&&refresh){
   if(!SDL_AtomicGet(&wheelLive)||!wtPower()){wtHalt(w);return;}
   failed=SDL_HapticRunEffect(w->dev,w->id[i],1)<0;
-  if(!failed&&dropped&&(w->driver=wheelStatus(w,i))>0)w->recovered[i]++;
+  if(!failed&&dropped&&(w->driver=wheelStatus(w,i))>0){
+   if(!w->recovered[i]++)fprintf(stderr,"[wheel] effect %d playing again after finite restart\n",i);
+  }
  }
  if(failed){
    fprintf(stderr,"[wheel] driver rejected effect %d, output disabled: %s\n",i,SDL_GetError());
@@ -838,8 +842,14 @@ static int wheelThread(void *unused){
   if(SDL_AtomicGet(&testActive))wtWatchTest();
   if(!wtPower()&&SDL_AtomicGet(&wheelLive))wheelStop();
   if(SDL_AtomicGet(&wheelLive)){
-   SDL_AtomicLock(&frameLock);WheelFrame s=wheelFrame;SDL_AtomicUnlock(&frameLock);
-   wait=wheelStep(&s,SDL_GetTicks());
+   /* Drain an in-flight snapshot before releasing an old device.
+      The SDL joystick lock is recursive, as in the other SDL calls. */
+   SDL_LockJoysticks();
+   if(SDL_AtomicGet(&wheelLive)){
+    SDL_AtomicLock(&frameLock);WheelFrame s=wheelFrame;SDL_AtomicUnlock(&frameLock);
+    wait=wheelStep(&s,SDL_GetTicks());
+   }
+   SDL_UnlockJoysticks();
    SDL_SemWaitTimeout(wheelWake,wait);
   }else SDL_SemWaitTimeout(wheelWake,SDL_AtomicGet(&testActive)?10:65);
  }
@@ -932,6 +942,52 @@ static void wheelFeedbackHint(wchar_t *sub,int slot,int row,int result,int stren
  else swprintf(sub,128,L"FFB %ls / Limit %d%% / F8 stops",w->playing?L"used":L"ready",wt.gain);
  SDL_UnlockJoysticks();
 }
+/* Main thread owns the transition. A race, restart or return from
+   pause gets one fresh binding after focus is back. Never reopen on
+   each idle report, and never retry a failed stop or a latched cutoff. */
+typedef struct {int racing,pending,resume,watch;Uint32 at;} WTBoundary;
+static WTBoundary wtBoundary;
+static int wtTransition(WTBoundary *b,int race,int loading,int focus){
+ if(!race||loading){*b=(WTBoundary){0};return 0;}
+ if(!b->racing)b->pending=1;
+ else if(b->resume)b->pending=2;
+ b->resume=0;b->racing=1;
+ if(!focus||!b->pending)return 0;
+ int why=b->pending;b->pending=0;
+ return why;
+}
+static void wtStateReport(int i,const char *event){
+ SDL_LockJoysticks();
+ Wheel *w=&wheels[i];
+ fprintf(stderr,"[wheel] P%d %s / method %d ready %d status %d cut %d / checks %u idle %u recovered %u unknown %u / DI starts %u updates %u\n",
+   i+1,event,w->control.method,wheelReady(i),w->driver,SDL_AtomicGet(&wheelCut),
+   w->checks[0]+w->checks[1]+w->checks[2]+w->checks[3],
+   w->idle[0]+w->idle[1]+w->idle[2]+w->idle[3],
+   w->recovered[0]+w->recovered[1]+w->recovered[2]+w->recovered[3],
+   w->unknown[0]+w->unknown[1]+w->unknown[2]+w->unknown[3],
+   w->native.starts,w->native.updates);
+ SDL_UnlockJoysticks();
+}
+static void wtRaceBoundary(int race,int loading,int focus){
+ WTBoundary *b=&wtBoundary;
+ int why=wtTransition(b,race,loading,focus);
+ if(why){
+  wheelStop();
+  for(int i=0;i<2;i++){
+   if((split_id&&i!=split_id-1)||!wtPad(g_pad[i])||!SDL_GameControllerGetAttached(g_pad[i]))continue;
+   wtStateReport(i,why==1?"race entry":"pause resume");
+   if(!wtPower())continue;
+   wheelOpen(i);
+   wtStateReport(i,"fresh binding");
+   if(wheelReady(i))b->watch|=1<<i;
+  }
+  b->at=SDL_GetTicks();
+ }
+ if(b->watch&&SDL_GetTicks()-b->at>=1500){
+  for(int i=0;i<2;i++)if(b->watch&(1<<i))wtStateReport(i,"first 1500 ms");
+  b->watch=0;
+ }
+}
 static void wheel_effects(void){
  if(wtActive&&wt.gain)for(int j=0;j<2;j++)if(wheels[j].requested&&wtPack(wheels[j].control)!=wtPack(current.output)){
   wheelStop();wtApplyMethod(0);break;
@@ -941,6 +997,8 @@ static void wheel_effects(void){
  or2_board_tick(race,seat);
  /* Modes below 10 are the attract, its demo race included. */
  int focus=wtActive&&wtPower();
+ wtRaceBoundary(race,retry_loading(),focus);
+ focus=wtActive&&wtPower();
  WheelFrame s={.seat={-1,-1},.slot=slot,.race=race,.menu=mode==10||mode==13};
  s.source=or2_board_on()&&!or2_board_starting()?current.wheel:FEEL_PHYSICS;
  if(g_pad[slot]&&wheelReady(slot))s.seat[slot]=seat;

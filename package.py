@@ -5,7 +5,7 @@ import hashlib, os, re, shutil, subprocess, tempfile, zipfile
 root = Path(__file__).resolve().parent
 listing = root / 'release.lock'
 dist = root / 'dist'
-version = '0.8.0-rc5-wheel11'
+version = '0.8.0-rc5-wheel12'
 def require(ok, message):
     if not ok:
         raise SystemExit(message)
@@ -51,11 +51,11 @@ def write(kind, files):
     target = dist/(name+'.zip')
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for path,data in sorted(files.items()):
-            z.writestr('SDX-Wheel-Test-11/'+path,data)
+            z.writestr('SDX-Wheel-Test-12/'+path,data)
     with zipfile.ZipFile(target) as z:
         require(z.testzip() is None and len(z.infolist())==len(files),'ZIP failed')
         for path,data in files.items():
-            require(z.read('SDX-Wheel-Test-11/'+path)==data,'Member verification failed')
+            require(z.read('SDX-Wheel-Test-12/'+path)==data,'Member verification failed')
     print(target.name,len(files),'entries',target.stat().st_size,'bytes')
     return digest(target.read_bytes())+'  '+target.name+'\n'
 
@@ -64,6 +64,25 @@ if __name__=='__main__':
     dist.mkdir(exist_ok=True)
     require(dist.resolve()==dist,'Invalid output folder')
     sums=write('Source',files)
+    gcc = os.environ.get('SDX_GCC') or shutil.which('gcc.exe')
+    require(gcc and Path(gcc).is_file(),'Set SDX_GCC to MinGW-w64 gcc.exe')
+    gcc = Path(gcc).resolve()
+    env = dict(os.environ, PATH=str(gcc.parent)+os.pathsep+os.environ['PATH'])
+    with tempfile.TemporaryDirectory() as d:
+        tree=Path(d)
+        for f in ('src/ffb_lab.c','src/wheel_input.h','src/lindberghrecomp/src/runtime/or2_direct.h'):
+            (tree/f).parent.mkdir(parents=True,exist_ok=True)
+            (tree/f).write_bytes(files[f])
+        # Static SDL2, Windows libraries only. These two smoke tests never open a wheel.
+        lab=tree/'FFB-Lab.exe'
+        subprocess.run([gcc,'-Os','-s','-static','-mwindows','-std=c11','-Werror=implicit-function-declaration',
+               '-I',gcc.parent.parent/'include','src/ffb_lab.c','-o',lab,'-lSDL2','-lm','-lkernel32','-luser32',
+               '-lgdi32','-lwinmm','-limm32','-lole32','-loleaut32','-lversion','-luuid','-ladvapi32',
+               '-lsetupapi','-lshell32','-ldinput8','-ldxguid'],cwd=tree,env=env,check=True)
+        for mode in ('--self-test','--check-ui'):
+            subprocess.run([lab,mode],cwd=tree,env=env,check=True,timeout=60)
+        files['FFB-Lab.exe']=lab.read_bytes()
+    sums+=write('FFB-Lab-win64',{n:files[n] for n in ('FFB-Lab.exe','FFB-LAB.txt','SDL2-LICENSE.txt','THIRD-PARTY.txt','NOTICE.md')})
     with tempfile.TemporaryDirectory() as d:
         tree=Path(d)
         # Rebuild from the approved text in an empty location. Do not copy

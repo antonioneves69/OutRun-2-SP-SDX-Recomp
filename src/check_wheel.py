@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 11 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 12 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -73,7 +73,7 @@ static int simulatedSteer,connected;
 #define SDL_GameControllerGetAttached(p) (connected)
 static int wtForeground(void){return foreground;}
 """
-c += cut(inputs, "enum { WT_AXES", "static int wtModel(")
+c += cut(inputs, "enum { WT_AXES", "static int wtDeviceModel(")
 c += cut(inputs, "static int wtScale(", "static int wtPedal(")
 c += cut(config, "enum { OR_TEST", "enum {HOME")
 c += cut(config, "static const ORSettings defaults", "static void coastPreset")
@@ -304,6 +304,63 @@ static void wheelOpen(int slot){wheelOpenAs(slot,current.output);}
 """
 c += cut(wheel, "typedef struct {\n int method,slot,result[3][2]", "static void wheelFeedbackHint(")
 c += r"""
+"""
+c += cut(wheel, "typedef struct {int racing,pending,resume,watch;", "static void wheel_effects(void)")
+c += r"""
+"""
+audio = (runtime / 'hle_segaapi.c').read_text(encoding="utf-8")
+c += cut(audio, "static float crowdLevel(", "void or2_road_motion(")
+c += r"""
+static void roadTests(void){
+ float cheer=1;
+ for(int i=0;i<32;i++)cheer=crowdLevel(cheer,0,512);
+ assert(cheer==.125f);
+ for(int i=0;i<48;i++){
+  float next=crowdLevel(cheer,100,512);
+  assert(next>=cheer&&next<=1&&next-cheer<.022f);
+  cheer=next;
+ }
+ assert(cheer==1);
+
+ int moved=0;
+ for(int k=0;k<4;k++){
+  assert(roadOpening(&moved,0,180)==100);
+  for(int t=0;t<240;t++)assert(!roadOpening(&moved,1,0));
+  assert(!roadOpening(&moved,1,-1)&&!roadOpening(&moved,1,1000));
+  int last=0;
+  for(int v=1;v<=8;v++){
+   int gain=roadOpening(&moved,1,v);
+   assert(gain>last&&gain<=100);last=gain;
+  }
+  assert(moved&&roadOpening(&moved,1,0)==100);
+ }
+ puts("PASS WT12: stationary countdown, surface fade, mid-race stop and four starts");
+}
+static void transitionTests(void){
+ current=draft=defaults;current.output.method=1;connected=1;split_id=1;opened=0;
+ Wheel *w=reset(300,5,1);g_pad[0]=(SDL_GameController*)(void*)w;
+ wtRaceBoundary(0,0,1);assert(!opened);
+ wtRaceBoundary(1,0,0);assert(!opened);
+ wtRaceBoundary(1,0,1);assert(opened==1&&!wheelLive.value&&wheelReady(0));
+ for(int i=0;i<200;i++){now+=10;wtRaceBoundary(1,0,1);}
+ assert(opened==1&&!wtBoundary.watch);
+ wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(opened==2);
+ wtRaceBoundary(1,1,1);wtRaceBoundary(1,0,1);assert(opened==3);
+ wtBoundary.resume=1;cutKey=1;wtRaceBoundary(1,0,1);assert(opened==3&&wheelCut.value);
+ cutKey=0;wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(opened==3);
+ reset(300,0,0);wtBoundary.resume=1;wtRaceBoundary(1,0,0);assert(opened==3);
+ reset(300,5,0);connected=0;wtRaceBoundary(1,0,1);assert(opened==3);
+ for(int pid=0xb66d;pid<=0xb66f;pid++){
+  assert(wheelUseX(0x044f,pid,1)&&!wheelUseX(0x044f,pid,0)&&!wheelUseX(0x044f,pid,2));
+ }
+ assert(!wheelUseX(0x044f,0xb65d,1)&&!wheelUseX(0x044f,0xb660,1));
+ reset(300,5,1);connected=1;
+ SDL_HapticEffect e=w->sent[0];e.constant.level=400;
+ wheelSet(w,0,&e,1);dropOnUpdate=1;now+=10;e.constant.level++;
+ wheelSet(w,0,&e,1);assert(w->idle[0]==1&&w->recovered[0]==1&&runs[0]==2);
+ dropOnUpdate=split_id=opened=0;wheelStop();
+ puts("PASS WT12: race entry, delayed focus, pause, restart, seat, cutoff, disconnect, T300 X and dropped effect recovery");
+}
 static void comparisonTests(void){
  opened=0;
  Wheel *w=reset(300,5,0);
@@ -364,6 +421,8 @@ static void centringTests(void){
 }
 static void directDriveTests(void){
  assert(wtOutputModel(0x346e,5,NULL)==WT_R3);
+ assert(wheelUseX(0x346e,5,1)&&!wheelUseX(0x346e,5,2)&&!wheelUseX(0x346e,5,0));
+ assert(!wheelUseX(0x346e,6,1)&&!wheelUseX(0x346e,0xff,1)&&!wheelUseX(0,5,1));
  assert(!wtOutputModel(0x346e,5,"MOZA R3 Pedals"));
  assert(!wtOutputModel(0x346e,0xff,"MOZA Racing R3"));
  assert(!wtOutputModel(0xabcd,5,"MOZA R3"));
@@ -643,7 +702,7 @@ static void wt11Tests(void){
  puts("PASS WT11: response curves, adaptive floor, speed damping, soft stop, tyre loading and release");
 }
 int main(void){
-    wt11Tests();
+    roadTests();transitionTests();wt11Tests();
     tyreTests();boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
     outputTests();
     playback();

@@ -171,3 +171,8 @@
 !/src/wheel_input.h
 !/LAS-MIG-RATT.txt
 !/LEIA-ME-G923.txt
+
+!/FFB-LAB.txt
+!/SDL2-LICENSE.txt
+!/src/ffb_lab.c
+!/src/check_ffb_lab.py

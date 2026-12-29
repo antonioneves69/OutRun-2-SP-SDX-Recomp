@@ -1,5 +1,5 @@
-OUTRUN 2 SP SDX     /     RATTEST 11
-Windows x64, experimentell version baserad på Wheel Test 10 R3.
+OUTRUN 2 SP SDX     /     RATTEST 12
+Windows x64, experimentell version baserad på Wheel Test 11.
 
 KOM IGÅNG
 • Packa upp i en ny skrivbar mapp. Håll testet separat från RC4.
@@ -11,7 +11,29 @@ KOM IGÅNG
 • Håll Shift vid start för att välja skärm och grafik. Testversionen
   börjar i 1080p och 60 Hz. Guidens XInput-rutor gäller handkontroller.
 
-NYTT I RATTEST 11
+NYTT I RATTEST 12
+• FFB-Lab.exe kan köras helt separat utan spelfiler. Stäng spelet först.
+  Välj låg styrka i drivrutinen och börja med verktygets gräns på 2 %.
+  Följ anvisningarna för mittläge, vänster, höger och mittläge.
+• Prova samma test med 2 för SDL X, 1 för SDL Steering och 3 för
+  DirectInput. P väljer puls. C väljer fjäder. Håll mellanslag för ett
+  kort test. Släpp för att avbryta. F8 spärrar fortsatt kraft i sessionen.
+  Avbryt omedelbart om ratten drar från mitten eller rör sig oväntat.
+  Y eller N anger om du kände något. S sparar en rapport bredvid programmet.
+• Spelet ansluter ratten på nytt vid loppstart och när du återgår från
+  paus. Drivrutinens status före och efter visas i runtime.log.
+• Thrustmaster T300, T248, T150, TMX och MOZA R3 använder nu X-riktning
+  i identifierade USB-lägen med en enda kraftaxel.
+• På startlinjen dämpas publiken med cirka 18 dB och vägunderlaget
+  tystas. Ljudet tonas tillbaka när bilen börjar rulla.
+
+MOZA R3
+Kontrollera att Wheel-check.txt visar "resolved model 3" och MOZA R3.
+B öppnar knappvalen. Enter / A på rad två bekräftar menyval och byter
+vy i loppet. Lediga POV-riktningar upp och ned kan användas i menyerna
+även när växelpaddlarna är mappade. Börja med låg styrka och FFB av.
+
+KALIBRERING OCH KRAFTGRAF
 • Kalibrera först axlarna med W i startprogrammet och med FFB av.
   Välj Physics eller Combined i Drivers & feedback. Öppna FFB method
   & setup, välj Enhanced eller Direct Drive och gå till Calibration

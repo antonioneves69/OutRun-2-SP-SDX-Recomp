@@ -1,0 +1,82 @@
+"""Run the lab state machine with fake output devices. No input or motor access."""
+from pathlib import Path
+import tempfile,subprocess,os
+root=Path(__file__).absolute().parent
+src=(root/'ffb_lab.c').read_text(encoding="utf-8")
+gcc=Path(os.environ['SDX_GCC'])
+mock=r"""
+static Uint32 tick;
+static int focus=1,pressed=1,attached=1,calls,stopped,failure,rawX;
+static int send(float torque){
+ assert(active&&focus&&attached&&held&&pressed&&!cut&&fabsf(torque)<=.050001f);
+ calls++;return !failure;
+}
+#define GetForegroundWindow() (focus?hwnd:NULL)
+#define IsIconic(x) 0
+#define GetAsyncKeyState(x) ((x)==VK_SPACE&&pressed?0x8000:0)
+#define SDL_NumJoysticks() 1
+#define SDL_JoystickGetDeviceVendor(i) vid
+#define SDL_JoystickGetDeviceProduct(i) pid
+#define SDL_JoystickGetDeviceInstanceID(i) 0
+#define SDL_JoystickInstanceID(j) 0
+#define SDL_JoystickGetAttached(j) attached
+#define SDL_JoystickNumAxes(j) 1
+#define SDL_JoystickGetAxis(j,i) rawX
+#define wtCanForce(i) 1
+#define SDL_GetTicks() tick
+#define wtDIAxis(n,r) (*(r)=rawX,1)
+#define wtDIWrite(n,t,l,now) send(t)
+#define wtDIStop(n) (stopped++,1)
+#define wtDIRelease(n) memset(n,0,sizeof *n)
+#define wtDIOpen(n,w,v,p,path) (native.effect=(void*)1,1)
+#define SDL_JoystickIsHaptic(j) 1
+#define SDL_HapticOpenFromJoystick(j) ((void*)1)
+#define SDL_HapticNumAxes(h) 1
+#define SDL_HapticQuery(h) (SDL_HAPTIC_CONSTANT|SDL_HAPTIC_STATUS)
+#define SDL_HapticNewEffect(h,e) 1
+#define SDL_HapticStopEffect(h,i) (stopped++,0)
+#define SDL_HapticStopAll(h) 0
+#define SDL_HapticDestroyEffect(h,i) ((void)0)
+#define SDL_HapticClose(h) ((void)0)
+#define SDL_HapticUpdateEffect(h,i,e) (send(-(e)->constant.level/32767.f)?0:-1)
+#define SDL_HapticRunEffect(h,i,k) 0
+#define SDL_HapticGetEffectStatus(h,i) 1
+"""
+src=src.replace('static void record(',mock+'\nstatic void record(')
+src=src[:src.index('static HFONT title,')]+r"""
+int main(void){
+ hwnd=(HWND)1;js=(SDL_Joystick*)1;
+ vid=0x44f;pid=0xb66e;model=300;
+ for(int m=0;m<3;m++)for(int k=0;k<2;k++)for(int l=2;l<=5;l+=3)
+ for(int reason=0;reason<=6;reason++){
+  stage=active=cut=held=calls=stopped=failure=rawX=stopAt=0;pressed=focus=attached=1;
+  tick=0xffffff00u;limit=l;kind=k;
+  key(SDLK_1+m);assert(method==m&&!calls);
+  key(SDLK_SPACE);assert(!active&&!calls);
+  key(SDLK_RETURN);rawX=-5500;key(SDLK_RETURN);rawX=5500;key(SDLK_RETURN);rawX=0;key(SDLK_RETURN);
+  assert(stage==4&&!calls);rawX=k?5000:0;
+  key(SDLK_SPACE);assert(active&&!calls);
+  if(m!=2)assert(effect.constant.direction.dir[0]==m&&effect.constant.length==100);
+  tick+=10;step();assert(active&&calls==1);
+  switch(reason){
+   case 1:pressed=0;break;
+   case 2:focus=0;break;
+   case 3:attached=0;break;
+   case 4:key(SDLK_F8);assert(cut);break;
+   case 5:failure=1;break;
+   case 6:tick+=60;break;
+  }
+  for(int i=0;i<60;i++){tick+=10;step();}
+  assert(!active&&stopped==1);
+  assert(calls==(reason==0?(k?54:15):reason==5?2:1));
+  assert(peak<=limit*100);
+ }
+ puts("PASS FFB Lab: 84 scenarios, 3 backends, 2 tests, 2 limits, release, focus, unplug, F8, failed write, timer gap and wrap");
+ return 0;
+}
+"""
+with tempfile.TemporaryDirectory() as d:
+ d=Path(d)
+ (d/'check.c').write_text(src,encoding='utf-8')
+ subprocess.run([gcc,'-O2','-std=c11','-I',root,'-I',gcc.parent.parent/'include',d/'check.c','-o',d/'check.exe','-lSDL2','-ldinput8','-ldxguid','-luuid','-lgdi32'],check=True)
+ subprocess.run([d/'check.exe'],check=True,timeout=30)

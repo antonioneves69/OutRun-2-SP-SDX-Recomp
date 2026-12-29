@@ -114,10 +114,30 @@ static int wtOutputModel(int vid,int pid,const char *name){
  if(model==WT_R12)return vid==0x346e&&(pid==6||pid==0x16||pid==0x1c)?model:0;
  return model;
 }
-static int wtModel(int ix){
- if(ix<0||ix>=SDL_NumJoysticks())return 0;
- return wtIdentify(SDL_JoystickGetDeviceVendor(ix),SDL_JoystickGetDeviceProduct(ix),SDL_JoystickNameForIndex(ix));
+/* A combined R3 can include accessory words in its product string.
+   Only recognise a rejected name on the actual R3 USB port with the
+   full layout reported in #15. Never promote a standalone accessory. */
+static int wtR3Bundle(int vid,int pid,const char *name,const char *guid,int axes,int buttons,int hats){
+ if(vid!=0x346e||pid!=5||axes!=8||buttons!=128||hats!=1)return 0;
+ char id[256];wtNameKey(id,sizeof id,name);
+ if(wtCRPKind(vid,pid,name)||strstr(id,"shifter")||strstr(id,"handbrake")||strstr(id,"gearshift"))return 0;
+ return (guid&&!strcmp(guid,"030007036e3400000500000000000000"))||
+        (strstr(id,"wheel")&&strstr(id,"pedal"));
 }
+static int wtDeviceModel(int ix,int output){
+ if(ix<0||ix>=SDL_NumJoysticks())return 0;
+ int v=SDL_JoystickGetDeviceVendor(ix),p=SDL_JoystickGetDeviceProduct(ix);
+ const char *name=SDL_JoystickNameForIndex(ix);
+ int m=output?wtOutputModel(v,p,name):wtIdentify(v,p,name);
+ if(m||v!=0x346e||p!=5)return m;
+ SDL_Joystick *js=SDL_JoystickOpen(ix);if(!js)return 0;
+ char g[33];SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(js),g,33);
+ int match=wtR3Bundle(v,p,SDL_JoystickName(js),g,SDL_JoystickNumAxes(js),
+                      SDL_JoystickNumButtons(js),SDL_JoystickNumHats(js));
+ SDL_JoystickClose(js);
+ return match?WT_R3:0;
+}
+static int wtModel(int ix){return wtDeviceModel(ix,0);}
 static int wtCRP(int i){
  if(i<0||i>=SDL_NumJoysticks()||SDL_JoystickGetDeviceVendor(i)!=0x346e)return 0;
  return wtCRPKind(0x346e,SDL_JoystickGetDeviceProduct(i),SDL_JoystickNameForIndex(i));
@@ -147,10 +167,13 @@ static int wtPeripheral(int ix){
 }
 enum { WT_FORCE_OK, WT_UNVERIFIED, WT_DUPLICATE };
 static int wtForceCheck(int ix){
- if(ix<0||ix>=SDL_NumJoysticks()||!wtOutputModel(SDL_JoystickGetDeviceVendor(ix),
-    SDL_JoystickGetDeviceProduct(ix),SDL_JoystickNameForIndex(ix)))return WT_UNVERIFIED;
+ if(!wtDeviceModel(ix,1))return WT_UNVERIFIED;
  char guid[33];wtDeviceGuid(ix,guid);
- for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix&&wtMatch(j,guid))return WT_DUPLICATE;
+ int r3=SDL_JoystickGetDeviceVendor(ix)==0x346e&&SDL_JoystickGetDeviceProduct(ix)==5;
+ for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix){
+   if(wtMatch(j,guid)||(r3&&SDL_JoystickGetDeviceVendor(j)==0x346e&&SDL_JoystickGetDeviceProduct(j)==5))
+    return WT_DUPLICATE;
+ }
  return WT_FORCE_OK;
 }
 static int wtCanForce(int ix){
@@ -340,6 +363,26 @@ static int wtPad(SDL_GameController *p){
  if(!wtActive||!p)return 0;
  SDL_Joystick *js=SDL_GameControllerGetJoystick(p);if(!js)return 0;
  char g[33];SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(js),g,33);return !strcmp(g,wtGuid);
+}
+/* Paddle bindings occupy SDL's D-pad up/down. In menus only, restore
+   the free directions on hat 0 without generating gameplay shifts.
+   A direction already assigned to any action belongs to SDL alone. */
+static int wtFreePOV(int v){
+ if(v!=SDL_HAT_UP&&v!=SDL_HAT_DOWN)return 0;
+ if(wt.keys[v==SDL_HAT_UP?4:5]<0)return 0;
+ int key=WT_BUTTONS+(v==SDL_HAT_UP?0:2);
+ for(int k=0;k<WT_KEYS;k++)if(wt.keys[k]==key)return 0;
+ return v==SDL_HAT_UP?-1:1;
+}
+static int wtMenuPOV(const SDL_Event *e){
+ if(!wtActive||e->type!=SDL_JOYHATMOTION||e->jhat.hat)return 0;
+ if(!wtPad(SDL_GameControllerFromInstanceID(e->jhat.which)))return 0;
+ return wtFreePOV(e->jhat.value);
+}
+static int wtCabinetPOV(SDL_GameController *p,int menu){
+ if(!menu||!wtPad(p))return 0;
+ SDL_Joystick *js=SDL_GameControllerGetJoystick(p);
+ return SDL_JoystickNumHats(js)>0?wtFreePOV(SDL_JoystickGetHat(js,0)):0;
 }
 static int wtSteering(SDL_GameController *p){
  return wtSteer(&wt,SDL_JoystickGetAxis(SDL_GameControllerGetJoystick(p),wt.steer));

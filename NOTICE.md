@@ -20,7 +20,7 @@ Based on [antonioneves69’s PR #3](https://github.com/davidptrssvea/OutRun-2-SP
 
 Setup may also download the official Zstandard extractor from https://github.com/meta/zstd/releases/tag/v1.6.0 when the Windows tar filter is missing. The extractor is not redistributed in the kit.
 
-The list in packages.lock pins packages used only during a local installation. Neither archive distributes MSYS2, Python, Capstone, GCC, MinGW, SDL2, OpenAL Soft, GLEW, zlib or their DLLs. The user obtains these from MSYS2 or their own verified package cache. Their respective licenses apply. Do not distribute Local or a configured game folder.
+The list in packages.lock pins packages used only during a local installation. The game setup archives exclude MSYS2, Python, Capstone, GCC, MinGW, OpenAL Soft, GLEW, zlib and the SDL2 DLL. The user obtains these from MSYS2 or their own verified package cache. Their respective licenses apply. Do not distribute Local or a configured game folder.
 
 No new blanket license is granted here for project-specific changes. The project owner should choose terms for those changes before public distribution. Existing notices remain in effect.
 
@@ -31,3 +31,7 @@ Wheel presets, pedal and shifter selection, profile exchange, engine pitch playb
 ## Wheel Test 05
 
 The optional local sprite loader recognises a subset of filenames from [Sonic-TV/OR2006Sprites](https://github.com/Sonic-TV/OR2006Sprites). No artwork from the pack is included. Please consult the original project for its terms. The force feedback changes in or2_wheel.h retain the CC BY-NC-SA 4.0 terms above.
+
+## Wheel Test 12
+
+FFB-Lab.exe links SDL 2.32.10 statically. See [the SDL license](SDL2-LICENSE.txt). The SDL2 game runtime is still obtained separately during installation. The lab uses the project wheel identification and DirectInput code. It does not contain the game, its physics, the cabinet simulation or any content from other games. Existing force feedback notices continue to apply to the runtime changes.
