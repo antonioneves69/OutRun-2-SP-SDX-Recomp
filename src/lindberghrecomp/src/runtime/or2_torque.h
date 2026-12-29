@@ -38,7 +38,7 @@ static WTMix wtMix(WTFilter *f,int model,WTControl o,const WheelForces *in,
                    float pos,Uint32 now,Uint32 sample,int tune,float cap,int softwareWave){
  WTMix r={0};
  if(!wtOptionsOK(o)||cap<=0||cap>.201f||!isfinite(pos)||fabsf(pos)>1.001f||
-    !isfinite(in->constant)||!isfinite(in->spring)||!isfinite(in->centre)||
+    !isfinite(in->tyre)||!isfinite(in->constant)||!isfinite(in->spring)||!isfinite(in->centre)||
     !isfinite(in->saturation)||!isfinite(in->damper)||!isfinite(in->sine)||!isfinite(in->period)){
   *f=(WTFilter){0};return r;
  }
@@ -58,7 +58,10 @@ static WTMix wtMix(WTFilter *f,int model,WTControl o,const WheelForces *in,
  float k=wt.spring*.01f;
  float centre=wtColumn(model,o,delta,in->spring*k,in->saturation*k,tune);
  /* Driver-adjusted return gain never multiplies vibration or damping. */
- if(in->race)centre=wtClamp(centre*wtReturnPercent(o)*.01f);
+ if(in->race){
+  centre=wtClamp(centre*wtReturnPercent(o)*.01f);
+  if(in->tyre)centre=wtClamp(centre*(1.f+in->tyre));
+ }
  float damper=-f->velocity*unit(in->damper)*wt.damper*.01f;
  float road=unit(in->sine);
  if((tune&2)&&in->terrain>0)road=unit(road*(2-unit(in->terrain)));

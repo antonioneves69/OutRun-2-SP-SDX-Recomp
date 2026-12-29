@@ -45,13 +45,13 @@ static int or_count(void){
  if(page==INPUT_CAL)return labWheel?5:6;
  if(page==ARCADE)return 11;
  if(page==WHEEL_COMPARE)return 5;
- if(page==WHEEL_LAB)return 13;
+ if(page==WHEEL_LAB)return 14;
  if(page==TIME_TRIAL)return 8;
  if(page==HOME)return (split_id?8:14)+canReturn+canRetry;
  if(page==KEYS&&!split_id)return OR_KEYS+2;
  const int rows[]={11,11,11,PAD_COUNT+4,2,2,16,4,4,9,9,7,16,7,5,8,0,6};return rows[page];
 }
-static int or_step(void){return page==INPUT_TEST?37:page==INPUT_CAL?39:page==ARCADE?36:page==WHEEL_COMPARE?45:page==WHEEL_LAB?27:page==TIME_TRIAL?32:split_id&&page==HOME?41:page==MIXER?43:page==DETAIL?49:page==KEYS?(split_id?36:31):page==PAD?29:page==COAST?26:page==VIDEO?35:page==PERFORMANCE?43:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?25:72;}
+static int or_step(void){return page==INPUT_TEST?37:page==INPUT_CAL?39:page==ARCADE?36:page==WHEEL_COMPARE?45:page==WHEEL_LAB?25:page==TIME_TRIAL?32:split_id&&page==HOME?41:page==MIXER?43:page==DETAIL?49:page==KEYS?(split_id?36:31):page==PAD?29:page==COAST?26:page==VIDEO?35:page==PERFORMANCE?43:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?25:72;}
 static int or_top(void){return page==INPUT_TEST?506:page==INPUT_CAL?311: page==WHEEL_COMPARE?312:page==WHEEL_LAB?197:page==FEEDBACK?158:page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:split_id&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
 static int or_hit(int x,int y,int *dir){
  int w,h;SDL_GetWindowSize(g_win.win,&w,&h);
@@ -74,7 +74,7 @@ static const wchar_t *or_label(int i,wchar_t *v){
  }
  if(page==WHEEL_LAB){
   static const wchar_t *labels[]={L"FFB method",L"Minimum force",L"Wheel rotation",L"Dynamic centring",
-   L"Steering force",L"Vibration master",L"Road surface",L"Collision",L"FFB boost",L"Centring strength",L"Compare methods",L"Restore defaults",L"Apply settings"};
+   L"Steering force",L"Vibration master",L"Road surface",L"Collision",L"FFB boost",L"Centring strength",L"Tyre feel",L"Compare methods",L"Restore defaults",L"Apply settings"};
   WTControl o=draft.output;
   int slot=pad_slot(driver_id()),model=wheels[slot].model;
   if(!i)wcscpy(v,wtMethodName(o.method));
@@ -89,6 +89,10 @@ static const wchar_t *or_label(int i,wchar_t *v){
    const wchar_t *levels[]={L"Normal",L"Light",L"Sport",L"Off"};wcscpy(v,levels[o.centre]);
   }else if(i==8)swprintf(v,64,L"%d%%",100+25*o.boost);
   else if(i==9)swprintf(v,64,L"%d%%",wtReturnPercent(o));
+  else if(i==10){
+   const wchar_t *names[]={L"Off",L"Light",L"Medium",L"Strong"};
+   wcscpy(v,names[draft.tyreFeel]);
+  }
   else if(i>=4&&i<=7)swprintf(v,64,L"%d%%",10*(i==4?draft.force:i==5?draft.vibration:draft.haptic[9-i]));
   return labels[i];
  }
@@ -301,7 +305,9 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
    const wchar_t *tips[]={draft.output.method==2?L"Native DirectInput / One force signal":draft.output.method?L"SDL / Software centring + vibration":L"SDL / Driver spring and damping",
     L"Compensation as a share of the limit",L"Match the full rotation in your driver",L"Return force builds with speed",
     L"Steering and damping",L"Master for road, gears and impacts",L"Kerbs, rough ground and road edges",
-    L"Wall contact and crash response",L"Lift weak forces within your limit",L"Return force during driving only",L"Try a spring or pulse before saving",L"Reset this page only",L"Save and return to Pit stop"};
+    L"Wall contact and crash response",L"Lift weak forces within your limit",L"Return force during driving only",
+    draft.wheel==1?L"Use Physics or Combined to feel tyres":L"Loads in bends, eases as you slide",
+    L"Try a spring or pulse before saving",L"Reset this page only",L"Save and return to Pit stop"};
    pause_text(dc,hint,34,98,!draft.output.method&&row>=1&&row<=3?L"Choose Enhanced or Direct Drive first":tips[row],ice);
    int slot=pad_slot(driver_id());
    SDL_LockJoysticks();
@@ -315,7 +321,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
    }
    pause_text(dc,hint,39,142,sub,gold);
    if(current.output.method!=draft.output.method)swprintf(sub,128,L"Selected %ls   /   Choose Apply settings to switch",wtMethodName(draft.output.method));
-   else if(wtPack(current.output)!=wtPack(draft.output))wcscpy(sub,L"Apply settings to use this setup.");
+   else if(wtPack(current.output)!=wtPack(draft.output)||draft.tyreFeel!=current.tyreFeel)wcscpy(sub,L"Apply settings to use this setup.");
    else if(w->needsSoftware)wcscpy(sub,L"Spring unavailable. Select Enhanced and apply.");
    else if(!wheelReady(slot))wcscpy(sub,!wt.gain?L"Set a wheel limit in the launcher with W.":L"Check device, focus and runtime.log. Apply to retry.");
    else if(!w->hasTrace)wcscpy(sub,L"Drive or run a test to capture the peak request.");

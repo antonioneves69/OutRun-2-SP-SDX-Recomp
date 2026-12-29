@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 09 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 10 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -442,8 +442,114 @@ static void softwareTests(void){
  }
  printf("PASS: %d software mixes, %d setups, kerbs, impact direction and decay\n",cases,count);
 }
+/* Synthetic steering sweeps. Verify the signal and final commands, not
+   the torque a particular wheelbase or its firmware actually delivers. */
+static void tyreTests(void){
+ WheelFrame s={.race=1,.force=10,.vibration=10,.tyreFeel=3,.steering=.12f};
+ s.car=(WheelCar){.speed=250,.gear=2,.left=2,.right=2};
+ memcpy(s.haptic,defaults.haptic,sizeof(s.haptic));
+ memset(&feel,0,sizeof(feel));
+ float a=wtTyreCue(&s,.01f,2,0),b=a;
+ for(int i=1;i<20;i++)b=wtTyreCue(&s,.01f,2,0);
+ assert(a>0&&a<.05f&&b>.20f&&b<=.32f);
+ feel.flex=0;
+ float fast=0;
+ for(int i=0;i<40;i++)fast=wtTyreCue(&s,.005f,-2,0);
+ assert(fabsf(fast-b)<.00001f);
+ s.steering=-.12f;
+ float drop=wtTyreCue(&s,.01f,10,0);
+ assert(drop>0&&drop<b);
+ for(int i=0;i<20;i++)drop=wtTyreCue(&s,.01f,10,0);
+ assert(drop<-.39f&&drop>=-.421f);
+ assert(!wtTyreCue(&s,.01f,32,0));
+ s.steering=0;assert(!wtTyreCue(&s,.01f,2,0));s.steering=.12f;
+ for(int k=0;k<11;k++){
+  WheelFrame q=s;feel.flex=.20f;
+  if(k==0)q.source=FEEL_ORIGINAL;
+  if(k==1)q.race=0;
+  if(k==2)q.tyreFeel=0;
+  if(k==3)q.force=0;
+  if(k==4)q.car.speed=0;
+  if(k==5)q.car.wall=1;
+  if(k==6)q.car.crash=1;
+  if(k==7)q.car.left=GROUND_ROUGH;
+  if(k==8)q.tyreFeel=4;
+  if(k==9)q.steering=NAN;
+  assert(!wtTyreCue(&q,.01f,2,k==10)&&!feel.flex);
+ }
+ s.source=FEEL_COMBINED;
+ assert(wtTyreCue(&s,.01f,2,0)>0);
+ s.source=FEEL_PHYSICS;
+ /* Reproduce the reported RS50 Classic setup at a fixed angle, then
+    compare resistance before and after the normalised slide threshold. */
+ for(int m=0;m<3;m++){
+  int samples=0;
+  for(int dir=-1;dir<=1;dir+=2)for(int slide=2;slide<=10;slide+=8){
+   float base=0,previous=0;
+   for(int setting=0;setting<=3;setting++){
+    Wheel *w=reset(WT_RS50,20,1);
+    wt.spring=65;wt.damper=55;
+    w->control=(WTControl){.method=m,.returnGain=1};
+    s.steering=dir*.12f;s.method=m;s.tyreFeel=setting;s.car.slide=dir*slide;
+    memset(&feel,0,sizeof(feel));feel.slide=feel.lastSlide=s.car.slide;feel.gear=2;
+    WheelForces in={0};
+    for(int i=0;i<100;i++)in=raceForces(&s,1000+i*5,.005f,NULL);
+    assert(!in.constant);
+    in.spring=unit(in.spring);in.saturation=unit(in.saturation);in.race=1;
+    float strength;
+    if(!m){
+     wheelSend(0,&in,0);
+     strength=captured[W_SPRING].condition.right_coeff[0]/32767.f;
+    }else{
+     WTFilter filter={0};
+     WTMix r=wtMix(&filter,WT_RS50,w->control,&in,s.steering,1000,1000,0,.2f,m==2);
+     assert(dir*r.torque<0&&fabsf(r.torque)+r.wave<=.200001f);
+     strength=fabsf(r.torque);
+    }
+    if(!setting)base=strength;
+    else if(slide==2)assert(strength>=previous);
+    else assert(strength<previous);
+    if(setting==2){
+     assert(slide==2?strength>base:strength<base);
+     if(dir==1)printf("RS50 %s at %d deg slide, Off to Medium: %.3f%% -> %.3f%%\n",
+       !m?"Classic slope":m==1?"Enhanced command":"Direct Drive command",slide,100*base,100*strength);
+    }
+    previous=strength;samples++;
+   }
+  }
+  assert(samples==16);
+ }
+ int cases=0;
+ for(int g=0;g<=20;g+=5)if(g!=15)
+ for(int tune=0;tune<=4;tune++)for(int ret=0;ret<7;ret++)for(int boost=0;boost<=4;boost++)
+ for(int k=-10;k<=10;k++)for(int level=0;level<4;level++){
+  Wheel *w=reset(WT_RS50,g,1);
+  w->control=(WTControl){.boost=boost,.returnGain=ret};
+  s.method=0;s.steering=k*.1f;s.tyreFeel=level;
+  s.car.left=k%2?GROUND_KERB:2;s.car.slide=k*1.25f;
+  feel.slide=feel.lastSlide=s.car.slide;feel.flex=0;
+  WheelForces f={0};
+  for(int i=0;i<6;i++)f=raceForces(&s,1000+i*50,.05f,NULL);
+  f.race=1;f.spring=unit(f.spring);f.saturation=unit(f.saturation);f.sine=unit(f.sine);
+  if(!level||!k)assert(!f.tyre);
+  if(!g)memset(captured,0,sizeof captured);
+  wheelSend(0,&f,tune);
+  int sat=di(captured[1].condition.right_sat[0]/2);
+  int coeff=di(captured[1].condition.right_coeff[0]),ctr=abs(di(captured[1].condition.center[0]));
+  assert(coeff*(1.+ctr*.0001)<=sat+.000001);
+  assert(abs(di(captured[0].constant.level))+sat+di(captured[2].condition.right_coeff[0])+
+         abs(di(captured[3].periodic.magnitude))<=g*100);
+  for(int method=1;method<=2;method++){
+   WTFilter filter={0};w->control.method=method;
+   WTMix r=wtMix(&filter,WT_RS50,w->control,&f,s.steering,1000,1000,wheelTune(WT_RS50,tune),wtLimit(),method==2);
+   assert(isfinite(r.torque)&&fabsf(r.torque)+r.wave<=g*.01f+.000001f);
+  }
+  cases++;
+ }
+ printf("PASS tyre feel: response, drop, sign, bypass, timing and %d bounded combinations across three methods\n",cases);
+}
 int main(void){
-    boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
+    tyreTests();boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
     outputTests();
     playback();
     int models[]={300,29,920,923,WT_R12,WT_RS50},gains[]={0,5,10,20};

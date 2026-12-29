@@ -54,7 +54,7 @@ typedef struct {
  int wheel; /* wheel forces: 0 physics, 1 the game's own, 2 both */
  int ffbTune; /* 0 Auto, 1 Classic, 2 Centre, 3 Road, 4 Both */
  WTControl output;
- int courses,attractAudio;
+ int courses,attractAudio,tyreFeel; /* 0 retains Wheel Test 09 */
 } ORSettings;
 enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,WHEEL_LAB,WHEEL_COMPARE,INPUT_TEST,INPUT_CAL};
 static const int widths[]={1280,1600,1920,2560,3200,3840,2560,3440,3840,3840,5120};
@@ -121,7 +121,7 @@ int or2_w=3840,or2_h=2160,or2_display_w=3840,or2_display_h=2160,or2_af=16;
 float or2_bloom=1,or2_sun=1;
 static int valid_settings(const ORSettings *o){
  if(!wtOptionsOK(o->output))return 0;
- if((unsigned)o->vsync>1||(unsigned)o->ffbTune>4)return 0;
+ if((unsigned)o->vsync>1||(unsigned)o->ffbTune>4||(unsigned)o->tyreFeel>3)return 0;
  for(int i=0;i<4;i++)if((unsigned)o->advanced[i]>3)return 0;
  for(int i=0;i<5;i++)if((unsigned)o->haptic[i]>10)return 0;
  if((unsigned)o->voices>100||(unsigned)o->wheel>2)return 0;
@@ -227,6 +227,10 @@ void or2_load(void){
      }
      continue;
     }
+    if(!strncmp(line,"tyre_feel=",10)){
+     if(line[10]>='0'&&line[10]<='3'&&!line[11+strspn(line+11," \t\r\n")])o.tyreFeel=line[10]-'0';
+     continue;
+    }
     if(!strncmp(line,"ffb_tune=",9)){
      if(line[9]>='0'&&line[9]<='4'&&!line[10+strspn(line+10," \t\r\n")])o.ffbTune=line[9]-'0';
      continue;
@@ -323,7 +327,7 @@ static int commit_settings(void){
  int saveMethod=wtMethodSaved||page==WHEEL_LAB||(page==FEEDBACK&&wtActive)||wtPack(draft.output);
  if(saveMethod)
   fprintf(f,"ffb_output=%d\n",wtPack(draft.output));
- fprintf(f,"wheel=%d\nffb_tune=%d\n",draft.wheel,draft.ffbTune);
+ fprintf(f,"wheel=%d\nffb_tune=%d\ntyre_feel=%d\n",draft.wheel,draft.ffbTune,draft.tyreFeel);
  fprintf(f,"frame_rate=%d\nvsync=%d\n",draft.refresh?120:60,draft.vsync);
  int ok=!ferror(f);if(fclose(f)!=0)ok=0;
  if(!ok||!MoveFileExA(temp,cfg,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){DeleteFileA(temp);return 0;}
@@ -335,7 +339,7 @@ static int commit_settings(void){
   InterlockedExchange(&pair->rumble,h);
   InterlockedExchange(&pair->mix,current.music|(current.motor<<7)|(current.effects<<14)|(current.voices<<21));
   InterlockedExchange(&pair->wheelControl,wtPack(current.output));
-  InterlockedExchange(&pair->tuning,0x10000|current.sensitivity|(current.ramp<<8)|(current.skid<<17)|(current.ffbTune<<24));
+  InterlockedExchange(&pair->tuning,0x10000|current.sensitivity|(current.ramp<<8)|(current.skid<<17)|(current.ffbTune<<24)|(current.tyreFeel<<27));
   LONG details=0x1000;for(int i=0;i<6;i++)details|=current.detail[i]<<(2*i);
   InterlockedExchange(&pair->camera,4096|current.lens[0]|(current.lens[1]<<4)|(current.lens[2]<<8));
   InterlockedExchange(&pair->details,details);
@@ -353,7 +357,7 @@ static void syncDrive(void){
  current.force=h&15;current.vibration=(h>>4)&15;current.wheel=(h>>28)&3;
  for(int j=0;j<5;j++)current.haptic[j]=(h>>(8+j*4))&15;
  current.music=m&127;current.motor=(m>>7)&127;current.effects=(m>>14)&127;current.voices=(m>>21)&127;
- current.sensitivity=pair->tuning&255;current.ramp=(pair->tuning>>8)&255;current.skid=(pair->tuning>>17)&127;current.ffbTune=(pair->tuning>>24)&7;
+ current.sensitivity=pair->tuning&255;current.ramp=(pair->tuning>>8)&255;current.skid=(pair->tuning>>17)&127;current.ffbTune=(pair->tuning>>24)&7;current.tyreFeel=(pair->tuning>>27)&3;
  or2_params();
 }
 static int pedal(SDL_GameController *p,int i){

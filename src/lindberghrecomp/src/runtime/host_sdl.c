@@ -1392,7 +1392,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX RC5 Fix 3 / 0.8.0-rc5-fix3 / Wheel Test 09 / comparison / requested source %d tuning %d\n",current.wheel,current.ffbTune);
+    fprintf(stderr,"[wheel] SDX Wheel Test 10 / 0.8.0-rc5-wheel10 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     wtFromLauncher();
     if(wtActive&&!wtMethodSaved){
       for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtIndex(ix)&&wtCanForce(ix)){
@@ -2793,7 +2793,7 @@ static int hotd4_pause_loop(int w, int h)
                 SDL_AtomicSet(&wheelCut,1);wheelStop();redraw=1;
             }
             if(e.type==SDL_CONTROLLERDEVICEADDED||e.type==SDL_CONTROLLERDEVICEREMOVED){
-                if(page==WHEEL_COMPARE){wtCompareEnd();page=WHEEL_LAB;row=10;}
+                if(page==WHEEL_COMPARE){wtCompareEnd();page=WHEEL_LAB;row=11;}
                 pad_event(&e);testResult=0;redraw=1;
             }
             if(e.type==SDL_AUDIODEVICEREMOVED&&!e.adevice.iscapture)or2_sink_poll((int)e.adevice.which);
@@ -2924,14 +2924,14 @@ static int hotd4_pause_loop(int w, int h)
             }else if(page==WHEEL_COMPARE){
                 if(back||(select&&(row==3||row==4))){
                     if(!back&&row==3)draft.output.method=comparison.method;
-                    wtCompareEnd();page=WHEEL_LAB;row=!back&&row==3?12:10;
+                    wtCompareEnd();page=WHEEL_LAB;row=!back&&row==3?13:11;
                 }else if((!row&&select)||delta){
                     wheelStop();
                     comparison.method=(comparison.method+3+(delta?delta:1))%3;
                 }else if(select&&(row==1||row==2)){
                     wtCompareRun(pad_slot(driver_id()),row==1);
                 }
-            }else if(page==WHEEL_LAB&&row==10&&select){
+            }else if(page==WHEEL_LAB&&row==11&&select){
                 wtCompareBegin();page=WHEEL_COMPARE;row=0;
             }else if(page==WHEEL_LAB&&back){
                 draft=beforeWheelLab;page=FEEDBACK;row=13;
@@ -2985,9 +2985,9 @@ static int hotd4_pause_loop(int w, int h)
                 if(page==MIXER){draft.music=draft.motor=draft.voices=draft.effects=draft.skid=draft.sensitivity=100;draft.ramp=defaults.ramp;}
                 if(page==WHEEL_LAB){
                  draft.output=defaults.output;draft.force=defaults.force;draft.vibration=defaults.vibration;
-                 draft.haptic[2]=defaults.haptic[2];draft.haptic[3]=defaults.haptic[3];
+                 draft.haptic[2]=defaults.haptic[2];draft.haptic[3]=defaults.haptic[3];draft.tyreFeel=defaults.tyreFeel;
                 }
-                if(page==FEEDBACK){draft.output=defaults.output;draft.force=defaults.force;draft.vibration=defaults.vibration;memcpy(draft.haptic,defaults.haptic,sizeof draft.haptic);draft.wheel=defaults.wheel;draft.ffbTune=defaults.ffbTune;if(!pair)draft.shared=0;}
+                if(page==FEEDBACK){draft.output=defaults.output;draft.force=defaults.force;draft.vibration=defaults.vibration;memcpy(draft.haptic,defaults.haptic,sizeof draft.haptic);draft.wheel=defaults.wheel;draft.ffbTune=defaults.ffbTune;draft.tyreFeel=defaults.tyreFeel;if(!pair)draft.shared=0;}
                 if(page==TUBE){draft.crt=0;draft.intensity=10;}
                 if(page==KEYS)memcpy(draft.keys,defaults.keys,sizeof draft.keys);
                 if(page==PAD){draft.dead=14;draft.stick=0;memcpy(draft.pad,defaults.pad,sizeof draft.pad);}
@@ -3003,6 +3003,7 @@ static int hotd4_pause_loop(int w, int h)
                  if(row==5)draft.vibration=(draft.vibration+11+d)%11;
                  if(row==9)o->returnGain=(SDL_clamp((o->returnGain+2)%7+d,0,6)+5)%7;
                  if(row==8)o->boost=SDL_clamp(o->boost+d,0,4);
+                 if(row==10)draft.tyreFeel=SDL_clamp(draft.tyreFeel+d,0,3);
                  if(row==6||row==7)draft.haptic[9-row]=(draft.haptic[9-row]+11+d)%11;
                 }else if(page==DETAIL){if(row<6)draft.detail[row]=(draft.detail[row]+3+d)%3;}
                 else if(page==ADVANCED&&row<4){draft.advanced[row]=(draft.advanced[row]+4+d)%4;}
