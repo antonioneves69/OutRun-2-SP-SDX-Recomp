@@ -4,7 +4,7 @@ enum { PAD_PREV=8, PAD_NEXT, PAD_COUNT };
 /* Output is independent of the physics / arcade source. The all-zero
    encoding keeps old profiles on the Wheel Test 07 signal path. */
 enum {WT_CLASSIC,WT_ENHANCED,WT_DIRECT};
-typedef struct {int method,minimum,rotation,centre,boost,returnGain;} WTControl;
+typedef struct {int method,minimum,rotation,centre,boost,returnGain,curve,adaptive,damping,stop;} WTControl;
 /* Keep legacy zero as 100%. The order in the menu is 50 to 200. */
 static int wtReturnPercent(WTControl p){
  return 50+25*((p.returnGain+2)%7);
@@ -16,19 +16,63 @@ static int wtNewMethod(int model){
  default:return WT_CLASSIC;
  }
 }
+/* Rotation stores a preset index or a measured full arc in degrees.
+   Keep the old word for legacy settings. The extended encoding fits a
+   signed LONG, including in the shared split-screen control block. */
 static int wtOptionsOK(WTControl p){
- return (unsigned)p.method<=2&&(unsigned)p.minimum<=7&&(unsigned)p.rotation<=8&&(unsigned)p.centre<=3&&(unsigned)p.boost<=4&&(unsigned)p.returnGain<=6;
+ return (unsigned)p.method<=2&&(unsigned)p.minimum<=7&&
+  ((unsigned)p.rotation<=8||(p.rotation>=180&&p.rotation<=1440))&&
+  (unsigned)p.centre<=3&&(unsigned)p.boost<=4&&(unsigned)p.returnGain<=6&&
+  (unsigned)p.curve<=3&&(unsigned)p.adaptive<=1&&(unsigned)p.damping<=3&&(unsigned)p.stop<=3;
 }
 static int wtPack(WTControl p){
- return p.method|(p.minimum<<4)|(p.rotation<<8)|(p.centre<<12)|(p.boost<<16)|(p.returnGain<<20);
+ if(!wtOptionsOK(p))return 0;
+ if(p.rotation<=8&&!(p.curve|p.adaptive|p.damping|p.stop))
+  return p.method|(p.minimum<<4)|(p.rotation<<8)|(p.centre<<12)|(p.boost<<16)|(p.returnGain<<20);
+ int v=((p.rotation*3+p.method)*5+p.boost)*7+p.returnGain;
+ return 0x40000000|(v<<12)|(p.centre<<10)|(p.minimum<<7)|(p.curve<<5)|(p.adaptive<<4)|(p.damping<<2)|p.stop;
 }
 static WTControl wtUnpack(int value){
- WTControl p={value&15,(value>>4)&15,(value>>8)&15,(value>>12)&15,(value>>16)&15,(value>>20)&15};
- return (unsigned)value<=0x64ffff&&wtOptionsOK(p)?p:(WTControl){0};
+ WTControl p={0};
+ if(value<0)return p;
+ if(value&0x40000000){
+  int v=(value&0x3fffffff)>>12;
+  p.returnGain=v%7;v/=7;p.boost=v%5;v/=5;p.method=v%3;p.rotation=v/3;
+  p.centre=(value>>10)&3;p.minimum=(value>>7)&7;p.curve=(value>>5)&3;
+  p.adaptive=(value>>4)&1;p.damping=(value>>2)&3;p.stop=value&3;
+ }else p=(WTControl){value&15,(value>>4)&15,(value>>8)&15,(value>>12)&15,(value>>16)&15,(value>>20)&15};
+ return wtOptionsOK(p)&&wtPack(p)==value?p:(WTControl){0};
 }
+static int wtParseOutput(const char *s,WTControl *out){
+ size_t n=strspn(s,"0123456789");
+ if(!n||n>10||s[n+strspn(s+n," \t\r\n")]||(n==10&&strncmp(s,"2147483647",10)>0))return 0;
+ int v=atoi(s);WTControl parsed=wtUnpack(v);
+ if(wtPack(parsed)!=v)return 0;
+ *out=parsed;return 1;
+}
+static const int wtArcs[]={0,180,270,360,540,720,900,1080,1440};
 static int wtDegrees(int model,WTControl p){
- static const int degrees[]={0,180,270,360,540,720,900,1080,1440};
- return p.rotation?degrees[p.rotation]:model==300?1080:900;
+ return p.rotation>=180?p.rotation:(unsigned)(p.rotation-1)<8?wtArcs[p.rotation]:model==300?1080:900;
+}
+static int wtNextArc(int arc,int d){
+ if(arc<=8)return (arc+9+d)%9;
+ if(d>0){for(int i=1;i<=8;i++)if(wtArcs[i]>arc)return i;}
+ else for(int i=8;i;i--)if(wtArcs[i]<arc)return i;
+ return 0;
+}
+/* Use the calibrated physical axis, before gameplay dead zone and range.
+   Both samples must be near a quarter turn on opposite sides. */
+static float wtRawTravel(const WTProfile *p,int raw){
+ int delta=raw-p->mid,span=delta*(double)(p->right-p->mid)>0?p->right-p->mid:p->mid-p->left;
+ return span?delta/(float)span:0;
+}
+static int wtMeasureArc(float left,float right){
+ if(!isfinite(left)||!isfinite(right)||left>-.12f||right<.12f||left< -1.02f||right>1.02f||
+    fabsf(left+right)>.10f*(right-left))return 0;
+ float arc=360.f/(right-left);
+ if(arc<176||arc>1500)return 0;
+ for(int i=1;i<=8;i++)if(fabsf(arc-wtArcs[i])<=.035f*wtArcs[i])return i;
+ return (int)lroundf(arc/5)*5;
 }
 static int wtMinimum(int model,WTControl p){
  /* Percent of the selected limit. No automatic boost on direct-drive hardware. */
@@ -56,7 +100,7 @@ typedef struct {
  WTControl output;
  int courses,attractAudio,tyreFeel; /* 0 retains Wheel Test 09 */
 } ORSettings;
-enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,WHEEL_LAB,WHEEL_COMPARE,INPUT_TEST,INPUT_CAL};
+enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,WHEEL_LAB,WHEEL_COMPARE,INPUT_TEST,INPUT_CAL,WHEEL_TUNE,WHEEL_GUIDE,WHEEL_GRAPH};
 static const int widths[]={1280,1600,1920,2560,3200,3840,2560,3440,3840,3840,5120};
 static const int heights[]={720,900,1080,1440,1800,2160,1080,1440,1600,1080,1440};
 enum {RES_COUNT=sizeof widths/sizeof *widths};
@@ -121,7 +165,7 @@ int or2_w=3840,or2_h=2160,or2_display_w=3840,or2_display_h=2160,or2_af=16;
 float or2_bloom=1,or2_sun=1;
 static int valid_settings(const ORSettings *o){
  if(!wtOptionsOK(o->output))return 0;
- if((unsigned)o->vsync>1||(unsigned)o->ffbTune>4||(unsigned)o->tyreFeel>3)return 0;
+ if((unsigned)o->vsync>1||(unsigned)o->ffbTune>4||(unsigned)o->tyreFeel>4)return 0;
  for(int i=0;i<4;i++)if((unsigned)o->advanced[i]>3)return 0;
  for(int i=0;i<5;i++)if((unsigned)o->haptic[i]>10)return 0;
  if((unsigned)o->voices>100||(unsigned)o->wheel>2)return 0;
@@ -219,16 +263,11 @@ void or2_load(void){
      continue;
     }
     if(!strncmp(line,"ffb_output=",11)){
-     size_t digits=strspn(line+11,"0123456789");
-     if(digits&&digits<=7&&!line[11+digits+strspn(line+11+digits," \t\r\n")])
-     {
-       int v=atoi(line+11);o.output=wtUnpack(v);
-       wtMethodSaved=wtPack(o.output)==v;
-     }
+     wtMethodSaved=wtParseOutput(line+11,&o.output);
      continue;
     }
     if(!strncmp(line,"tyre_feel=",10)){
-     if(line[10]>='0'&&line[10]<='3'&&!line[11+strspn(line+11," \t\r\n")])o.tyreFeel=line[10]-'0';
+     if(line[10]>='0'&&line[10]<='4'&&!line[11+strspn(line+11," \t\r\n")])o.tyreFeel=line[10]-'0';
      continue;
     }
     if(!strncmp(line,"ffb_tune=",9)){
@@ -357,7 +396,7 @@ static void syncDrive(void){
  current.force=h&15;current.vibration=(h>>4)&15;current.wheel=(h>>28)&3;
  for(int j=0;j<5;j++)current.haptic[j]=(h>>(8+j*4))&15;
  current.music=m&127;current.motor=(m>>7)&127;current.effects=(m>>14)&127;current.voices=(m>>21)&127;
- current.sensitivity=pair->tuning&255;current.ramp=(pair->tuning>>8)&255;current.skid=(pair->tuning>>17)&127;current.ffbTune=(pair->tuning>>24)&7;current.tyreFeel=(pair->tuning>>27)&3;
+ current.sensitivity=pair->tuning&255;current.ramp=(pair->tuning>>8)&255;current.skid=(pair->tuning>>17)&127;current.ffbTune=(pair->tuning>>24)&7;current.tyreFeel=(pair->tuning>>27)&7;
  or2_params();
 }
 static int pedal(SDL_GameController *p,int i){

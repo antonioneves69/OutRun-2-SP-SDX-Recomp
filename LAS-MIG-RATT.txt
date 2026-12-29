@@ -1,5 +1,5 @@
-OUTRUN 2 SP SDX     /     RATTEST 09
-Windows x64, experimentell version baserad på RC4 och PR 2 + 3.
+OUTRUN 2 SP SDX     /     RATTEST 11
+Windows x64, experimentell version baserad på Wheel Test 10 R3.
 
 KOM IGÅNG
 • Packa upp i en ny skrivbar mapp. Håll testet separat från RC4.
@@ -11,7 +11,34 @@ KOM IGÅNG
 • Håll Shift vid start för att välja skärm och grafik. Testversionen
   börjar i 1080p och 60 Hz. Guidens XInput-rutor gäller handkontroller.
 
-NYTT I RATTEST 09
+NYTT I RATTEST 11
+• Kalibrera först axlarna med W i startprogrammet och med FFB av.
+  Välj Physics eller Combined i Drivers & feedback. Öppna FFB method
+  & setup, välj Enhanced eller Direct Drive och gå till Calibration
+  & live graph. F8 stänger av spelets rattkrafter för hela sessionen.
+• Välj Calibration wizard. Bekräfta mittläget, sedan 90° åt vänster
+  och 90° åt höger från mitten. Kontrollera resultatet mot drivrutinen.
+  Guiden uppskattar hela rattutslaget och lämnar drivrutinen orörd.
+• Try spring once är frivilligt. Börja med låg styrka i drivrutinen
+  och 5 % gräns i startprogrammet. Håll ratten strax utanför mitten.
+  Testet varar högst 0,6 s och begär högst 5 %. Avbryt med F8 om
+  ratten drar från mitten. Välj minsta kännbara kompensation.
+• Guiden föreslår en responskurva och börjar med noll kompensation.
+  Keep in setup behåller förslaget och Esc avbryter. Välj Apply settings
+  i Wheel setup för att spara. Använd en separat mapp för äldre versioner.
+• Adaptive minimum kräver Minimum force över noll. Dynamic damping
+  påverkar motståndet i fart. Soft lock ökar motståndet under de sista
+  10 procenten av spelets styrutslag. Det är inget mekaniskt stopp.
+• Prova Tyre feel → Advanced i samma kurva med och utan sladd.
+  Däckgreppet uppskattas från spelets styrning, fart och sladdvinkel.
+• Force graph visar styrkraft i turkos, centrering i guld, vibration
+  i vitt och kraftgränsen i rosa. Värdena visar spelets kommandon.
+  Välj Live graph in race om du vill följa dem medan du kör.
+• Direct Drive uppdaterar en pågående effekt om drivrutinen tillåter
+  det. Titta efter live updates i loggen. Classic använder som tidigare
+  rattens egna effekter. Däckkänsla och graf fungerar även i Classic.
+
+TIDIGARE RATTFUNKTIONER
 • Enhanced väljs för kända Logitech- och Thrustmaster-profiler om inget
   metodval redan har sparats. Spelets kraft är av som förval.
 • T300RS, G29, G920, G923 och RS50 har knappförslag för kända enheter.

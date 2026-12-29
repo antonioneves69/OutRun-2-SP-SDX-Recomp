@@ -1,4 +1,4 @@
-/* Wheel Test 09. Native DirectInput output only. SDL retains input and calibration.
+/* Wheel Test 11. Native DirectInput output only. SDL retains input and calibration.
    One exclusive device, one verified X actuator, one finite effect. */
 #ifndef DIRECTINPUT_VERSION
 #define DIRECTINPUT_VERSION 0x0800
@@ -9,7 +9,10 @@ typedef struct {
  IDirectInputDevice8W *device;
  IDirectInputEffect *effect;
  int running,lastStatus;
- DWORD statusAt;
+ DWORD statusAt,renewed,renewMs;
+ int continuous;
+ LONG previous;
+ unsigned starts,updates;
  LONG low,high;
 } WTNative;
 enum {WT_LEASE_US=100000};
@@ -91,6 +94,11 @@ static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *p
  WT_DI("duration readback",IDirectInputEffect_GetParameters(n->effect,&actual,DIEP_DURATION));
  if(!actual.dwDuration||actual.dwDuration>WT_LEASE_US){why="invalid device expiry";goto fail;}
  fprintf(stderr,"[wheel] DirectInput %04x:%04x X, duration %lu us, autocentre %s\n",vid,pid,actual.dwDuration,SUCCEEDED(centre)?"off requested":"unknown");
+ /* Only update a playing effect when the driver advertises it.
+    Schedule renewal at half the duration reported by the driver. */
+ n->renewMs=actual.dwDuration/2000;
+ n->continuous=!!(info.dwDynamicParams&DIEP_TYPESPECIFICPARAMS)&&n->renewMs>=10;
+ fprintf(stderr,"[wheel] DirectInput dynamic magnitude %d / renewal %lu ms\n",n->continuous,n->renewMs);
  n->lastStatus=-1;return 1;
 fail:
  fprintf(stderr,"[wheel] DirectInput unavailable: %s (%08lx), no output\n",why,(unsigned long)hr);
@@ -126,13 +134,22 @@ static int wtDIWrite(WTNative *n,float request,int limit,Uint32 now){
  DIEFFECT fx={.dwSize=sizeof fx,.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTOFFSETS,
               .cbTypeSpecificParams=sizeof cf,.lpvTypeSpecificParams=&cf};
  int check=!n->running||now-n->statusAt>=100;
+ int start=!n->continuous||!n->running||n->lastStatus==0||now-n->renewed>=n->renewMs;
+ if(!start&&level==n->previous&&!check)return 1;
  n->running=1;
- HRESULT result=IDirectInputEffect_SetParameters(n->effect,&fx,DIEP_TYPESPECIFICPARAMS|DIEP_START);
- if(FAILED(result)){
+ HRESULT result=IDirectInputEffect_SetParameters(n->effect,&fx,DIEP_TYPESPECIFICPARAMS|(start?DIEP_START:DIEP_NORESTART));
+ if(!start&&(result==DIERR_EFFECTPLAYING||result==DIERR_UNSUPPORTED)){
+   n->continuous=0;start=1;
+   fprintf(stderr,"[wheel] dynamic update declined, retaining finite starts\n");
+   result=IDirectInputEffect_SetParameters(n->effect,&fx,DIEP_TYPESPECIFICPARAMS|DIEP_START);
+ }
+ if(FAILED(result)||result==DI_DOWNLOADSKIPPED){
   fprintf(stderr,"[wheel] DirectInput write failed %08lx\n",(unsigned long)result);
   wtDIStop(n);return 0;
  }
- if(check){
+ if(start||result==DI_EFFECTRESTARTED){n->renewed=now;n->starts++;}else n->updates++;
+ n->previous=level;
+ if(check||n->lastStatus==0){
   DWORD flags=0;n->statusAt=now;
   n->lastStatus=SUCCEEDED(IDirectInputEffect_GetEffectStatus(n->effect,&flags))?!!(flags&DIEGES_PLAYING):-1;
  }

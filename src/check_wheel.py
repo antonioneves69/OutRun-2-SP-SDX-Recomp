@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 10 R3 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 11 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -187,9 +187,11 @@ static void printTrial(int model,int gain,int mode,int range){
         flat.coeff*.01,flat.sat*.01,flat.coeff*.01*30./range,flat.shake*.01,
         rough.shake*.01,kerb.shake*.01);
 }
+static int refuse;
 static int written,writeFail,motorStops,readStatus,stopFail;
 static HRESULT WINAPI sendDI(IDirectInputEffect *x,LPCDIEFFECT p,DWORD flags){
- assert(flags==(DIEP_TYPESPECIFICPARAMS|DIEP_START));
+ assert(flags==(DIEP_TYPESPECIFICPARAMS|DIEP_START)||flags==(DIEP_TYPESPECIFICPARAMS|DIEP_NORESTART));
+ if(refuse&&(flags&DIEP_NORESTART))return DIERR_EFFECTPLAYING;
  assert(p->cbTypeSpecificParams==sizeof(DICONSTANTFORCE));
  written=((DICONSTANTFORCE*)p->lpvTypeSpecificParams)->lMagnitude;
  return writeFail?DIERR_INPUTLOST:DI_OK;
@@ -303,6 +305,7 @@ static void wheelOpen(int slot){wheelOpenAs(slot,current.output);}
 c += cut(wheel, "typedef struct {\n int method,slot,result[3][2]", "static void wheelFeedbackHint(")
 c += r"""
 static void comparisonTests(void){
+ opened=0;
  Wheel *w=reset(300,5,0);
  current=draft=defaults;current.output.method=0;draft.output.method=1;
  g_pad[0]=(SDL_GameController*)(void*)w;connected=1;simulatedSteer=2500;
@@ -478,7 +481,7 @@ static void tyreTests(void){
   if(k==5)q.car.wall=1;
   if(k==6)q.car.crash=1;
   if(k==7)q.car.left=GROUND_ROUGH;
-  if(k==8)q.tyreFeel=4;
+  if(k==8)q.tyreFeel=5;
   if(k==9)q.steering=NAN;
   assert(!wtTyreCue(&q,.01f,2,k==10)&&!feel.flex);
  }
@@ -527,9 +530,10 @@ static void tyreTests(void){
  int cases=0;
  for(int g=0;g<=20;g+=5)if(g!=15)
  for(int tune=0;tune<=4;tune++)for(int ret=0;ret<7;ret++)for(int boost=0;boost<=4;boost++)
- for(int k=-10;k<=10;k++)for(int level=0;level<4;level++){
+ for(int k=-10;k<=10;k++)for(int level=0;level<=4;level++){
   Wheel *w=reset(WT_RS50,g,1);
   w->control=(WTControl){.boost=boost,.returnGain=ret};
+  if(level==4){w->control.adaptive=1;w->control.minimum=7;w->control.stop=3;w->control.damping=3;w->control.curve=tune%4;}
   s.method=0;s.steering=k*.1f;s.tyreFeel=level;
   s.car.left=k%2?GROUND_KERB:2;s.car.slide=k*1.25f;
   feel.slide=feel.lastSlide=s.car.slide;feel.flex=0;
@@ -553,7 +557,93 @@ static void tyreTests(void){
  }
  printf("PASS tyre feel: response, drop, sign, bypass, timing and %d bounded combinations across three methods\n",cases);
 }
+"""
+panel = (runtime / 'or2_panel.h').read_text(encoding='utf-8')
+c += config[config.index("enum {HOME"):].splitlines()[0] + '\n'
+c += r"""
+static int page,row;
+#define pad_slot(d) 0
+#define SDL_JoystickGetAxis(j,axis) simulatedSteer
+"""
+c += cut(panel, "static struct {WTControl original;", "static void wtDrawHud(")
+c += r"""
+static void wt11Tests(void){
+ WTControl o={.method=WT_ENHANCED,.minimum=7,.centre=2,.returnGain=6,.boost=4};
+ int count=0;
+ for(int rot=0;rot<=1440;rot++){
+  if(rot>8&&rot<180)continue;
+  for(int n=0;n<128;n++){
+   o.rotation=rot;o.curve=n&3;o.stop=(n>>2)&3;o.adaptive=(n>>4)&1;o.damping=n>>5;
+   int value=wtPack(o);WTControl p={0};char txt[24];sprintf(txt,"%d\r\n",value);
+   assert(value>0&&wtParseOutput(txt,&p)&&!memcmp(&o,&p,sizeof o));count++;
+  }
+ }
+ assert(!wtParseOutput("2147483648",&o)&&!wtParseOutput("1234a",&o)&&!wtParseOutput("-1",&o));
+ assert(wtMeasureArc(-2.f/3,2.f/3)==2&&wtMeasureArc(-.2f,.2f)==6);
+ assert(wtMeasureArc(-.3f,.3f)==600&&wtNextArc(600,1)==5&&wtNextArc(600,-1)==4);
+ assert(!wtMeasureArc(-.4f,.2f)&&!wtMeasureArc(.1f,.1f)&&!wtMeasureArc(-1,NAN));
+ WTProfile rev={.mid=100,.left=30100,.right=-19900};
+ assert(wtRawTravel(&rev,15100)==-.5f&&wtRawTravel(&rev,-9900)==.5f);
+ printf("PASS WT11: %d rotation and option round trips, reversed asymmetric axis, T300 270 degrees\n",count);
+ Wheel *w=reset(300,5,0);
+ wt.mid=0;wt.left=-32768;wt.right=32767;wt.range=100;
+ current=draft=defaults;draft.output=(WTControl){.method=1,.rotation=7,.minimum=4};
+ draft.force=6;opened=0;connected=1;simulatedSteer=12000;split_id=0;
+ page=WHEEL_TUNE;row=0;
+ wtTuneControl(0,1,0);assert(page==WHEEL_GUIDE&&!guide.step&&!opened);
+ wtTuneControl(0,1,0);assert(!guide.step);
+ simulatedSteer=0;wtTuneControl(0,1,0);assert(guide.step==1);
+ simulatedSteer=-21845;wtTuneControl(0,1,0);assert(guide.step==2);
+ simulatedSteer=21845;wtTuneControl(0,1,0);assert(guide.step==3&&!opened&&draft.output.rotation==2&&draft.output.minimum==1&&draft.output.curve==2);
+ wtTuneControl(0,0,1);assert(!opened&&draft.output.minimum==2);
+ row=1;wtTuneControl(0,1,0);assert(!opened);
+ simulatedSteer=2600;wt.gain=0;wtTuneControl(0,1,0);assert(!opened);
+ wt.gain=5;wheelCut.value=1;wtTuneControl(0,1,0);assert(!opened);wheelCut.value=0;
+ wtTuneControl(0,1,0);assert(w->testing&&w->testPower<=.05f);
+ wtTuneControl(1,0,0);assert(page==WHEEL_TUNE&&!w->testing&&draft.output.rotation==7&&draft.output.minimum==4);
+ wtTuneControl(0,1,0);wtGuideSample(0,1,300);wtGuideSample(-.3f,1,300);wtGuideSample(.3f,1,300);
+ row=2;wtTuneControl(0,1,0);assert(page==WHEEL_TUNE&&draft.output.rotation==600&&current.output.rotation!=600);
+ for(row=1;row<=4;row++)wtTuneControl(0,0,1);
+ assert(draft.output.curve==3&&draft.output.adaptive&&draft.output.damping==1&&draft.output.stop==1);
+ row=5;wtTuneControl(0,1,0);wtTuneControl(0,1,0);assert(page==WHEEL_GRAPH&&wtHud);
+ wtTuneControl(1,0,0);wtTuneControl(1,0,0);assert(page==WHEEL_LAB&&row==12);
+ for(int i=0;i<200;i++)wtPlot(w,25*i,i,-i,0,0);
+ wtPlot(w,4990,0,0,.03f,1);
+ WTTrace t=wtSnapshot(0);assert(t.count==160&&wtHistory(&t,0).axis==40&&wtHistory(&t,159).axis==199&&wtHistory(&t,159).limit&&wtHistory(&t,159).road==.03f);
+ puts("PASS WT11: guide, explicit preview, cancellation, draft, graph controls and history wrap");
+ w=native(1);WTNative *di=&w->native;di->continuous=1;di->renewMs=50;
+ for(unsigned i=0;i<1000;i+=5)assert(wtDIWrite(di,.02f,5,0xffffff00u+i));
+ assert(di->starts==20&&!di->updates&&written==-200);
+ assert(wtDIWrite(di,-.02f,5,0xffffff00u+996)&&di->updates==1&&written==200);
+ refuse=1;assert(wtDIWrite(di,.03f,5,0xffffff00u+997)&&!di->continuous&&di->starts==21);refuse=0;
+ assert(wtDIWrite(di,0,5,0xffffff00u+998)&&!written&&!di->running);
+ puts("PASS WT11: 200 constant ticks / 20 finite starts, dynamic write, timer wrap, fallback and stop");
+ for(int c=0;c<=3;c++){
+  float last=0;
+  for(int i=0;i<=1000;i++){float y=wtShape(i*.001f,c);assert(y>=last&&y<=1);last=y;}
+ }
+ assert(wtShape(.25f,1)>wtShape(.25f,2)&&wtShape(.25f,2)>wtShape(.25f,3));
+ assert(!wtAdaptiveFloor(0,0,1)&&wtAdaptiveFloor(6,0,1)>wtAdaptiveFloor(6,1,1));
+ assert(!wtEndStop(.8f,3)&&wtEndStop(1,3)<wtEndStop(.95f,3)&&wtEndStop(-1,3)>0);
+ wt.damper=wt.spring=100;
+ WheelForces in={.race=1,.assist=1,.pace=1,.damper=.25f,.period=40};
+ WTFilter f={0};o=(WTControl){.method=2,.stop=3,.damping=3};
+ WTMix v=wtMix(&f,300,o,&in,0,0,0,1,.05f,0);assert(!v.torque);
+ WTFilter base=f;
+ float fast=wtMix(&f,300,o,&in,.01f,10,10,1,.05f,0).axis;
+ float slow=wtMix(&base,300,(WTControl){0},&in,.01f,10,10,1,.05f,0).axis;
+ assert(fast<slow&&slow<0);
+ in.damper=0;assert(wtMix(&f,300,o,&in,1,20,20,1,.05f,0).axis<0);
+ in.assist=0;assert(!wtMix(&f,300,o,&in,1,30,30,1,.05f,0).axis);
+ WheelFrame frame={.race=1,.force=6,.tyreFeel=4,.steering=.25f,.car={.speed=200,.left=2,.right=2}};
+ memset(&feel,0,sizeof feel);float load=0,slip=0;
+ for(int i=0;i<80;i++)load=wtTyreCue(&frame,.01f,2,0);
+ for(int i=0;i<80;i++)slip=wtTyreCue(&frame,.01f,9,0);
+ assert(load>.45f&&slip<-.50f);frame.source=FEEL_ORIGINAL;assert(!wtTyreCue(&frame,.01f,2,0));
+ puts("PASS WT11: response curves, adaptive floor, speed damping, soft stop, tyre loading and release");
+}
 int main(void){
+    wt11Tests();
     tyreTests();boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
     outputTests();
     playback();

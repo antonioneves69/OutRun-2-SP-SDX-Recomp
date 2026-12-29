@@ -1392,7 +1392,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 10 R3 / 0.8.0-rc5-wheel10-r3 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 11 / 0.8.0-rc5-wheel11 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     wtFromLauncher();
     if(wtActive&&!wtMethodSaved){
       for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtIndex(ix)&&wtCanForce(ix)){
@@ -2758,13 +2758,14 @@ static int hotd4_pause_loop(int w, int h)
             SDL_Event e;
             qaDevices();
             if(pair)split_wait_peer();
+            if(page==WHEEL_GUIDE&&lostPads())wtGuideExit(0);
             if(page==WHEEL_COMPARE&&lostPads())wtCompareEnd();
             if(lostPads()&&lostPads()!=shownLost&&page!=QUIT_GAME){
                 page=RESCUE;row=orListen=saveError=0;stop_motors();
                 pause_panel(&menu);pause_draw(&menu);
             }
             shownLost=lostPads();
-            if(((page==INPUT_TEST||page==INPUT_CAL)&&SDL_GetTicks()-wheelDraw>=50)||
+            if(((page==INPUT_TEST||page==INPUT_CAL||page==WHEEL_GUIDE||page==WHEEL_GRAPH)&&SDL_GetTicks()-wheelDraw>=50)||
                ((page==WHEEL_LAB||page==WHEEL_COMPARE)&&wtActive&&SDL_GetTicks()-wheelDraw>=100)){
                 wheelDraw=SDL_GetTicks();pause_panel(&menu);pause_draw(&menu);
             }
@@ -2793,6 +2794,7 @@ static int hotd4_pause_loop(int w, int h)
                 SDL_AtomicSet(&wheelCut,1);wheelStop();redraw=1;
             }
             if(e.type==SDL_CONTROLLERDEVICEADDED||e.type==SDL_CONTROLLERDEVICEREMOVED){
+                if(page==WHEEL_GUIDE)wtGuideExit(0);
                 if(page==WHEEL_COMPARE){wtCompareEnd();page=WHEEL_LAB;row=11;}
                 pad_event(&e);testResult=0;redraw=1;
             }
@@ -2855,7 +2857,7 @@ static int hotd4_pause_loop(int w, int h)
             }else if(e.type==SDL_CONTROLLERAXISMOTION && (e.caxis.axis==SDL_CONTROLLER_AXIS_LEFTY||e.caxis.axis==SDL_CONTROLLER_AXIS_LEFTX)){
                 if(page==INPUT_CAL||page==INPUT_TEST)continue;
                 /* A spring test moves the steering axis. It must not change a menu option. */
-                if(wtActive&&(page==ARCADE||page==FEEDBACK||page==WHEEL_LAB||page==WHEEL_COMPARE)){
+                if(wtActive&&(page==ARCADE||page==FEEDBACK||page==WHEEL_LAB||page==WHEEL_COMPARE||page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH)){
                     SDL_GameController *source=SDL_GameControllerFromInstanceID(e.caxis.which);
                     if(wtPad(source))continue;
                 }
@@ -2921,10 +2923,14 @@ static int hotd4_pause_loop(int w, int h)
                 if(select){quitRow=row;returnChoice=row==7+canRetry&&canReturn;page=QUIT_GAME;row=0;}
             }else if(page==FEEDBACK&&row==13&&select){
                 stop_motors();beforeWheelLab=draft;page=WHEEL_LAB;row=0;
+            }else if(page==WHEEL_LAB&&row==12&&select){
+                page=WHEEL_TUNE;row=0;
+            }else if(page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH){
+                wtTuneControl(back,select,delta);
             }else if(page==WHEEL_COMPARE){
                 if(back||(select&&(row==3||row==4))){
                     if(!back&&row==3)draft.output.method=comparison.method;
-                    wtCompareEnd();page=WHEEL_LAB;row=!back&&row==3?13:11;
+                    wtCompareEnd();page=WHEEL_LAB;row=!back&&row==3?14:11;
                 }else if((!row&&select)||delta){
                     wheelStop();
                     comparison.method=(comparison.method+3+(delta?delta:1))%3;
@@ -2969,6 +2975,8 @@ static int hotd4_pause_loop(int w, int h)
                    wtApplyMethod(1);
                    fprintf(stderr,"[wheel] centring strength %d%% / requested output %d / ready %d\n",
                        wtReturnPercent(current.output),current.output.method,wheelReady(pad_slot(driver_id())));
+                   fprintf(stderr,"[wheel] curve %d adaptive %d damping %d soft lock %d tyre %d\n",
+                       current.output.curve,current.output.adaptive,current.output.damping,current.output.stop,current.tyreFeel);
                    fprintf(stderr,"[wheel] applied method %d minimum %d rotation %d centring %d boost %d%%\n",
                        current.output.method,current.output.minimum,current.output.rotation,current.output.centre,100+25*current.output.boost);
                   }
@@ -2997,13 +3005,13 @@ static int hotd4_pause_loop(int w, int h)
                  WTControl *o=&draft.output;
                  if(row==0)o->method=(o->method+3+d)%3;
                  if(o->method&&row==1)o->minimum=(o->minimum+8+d)%8;
-                 if(o->method&&row==2)o->rotation=(o->rotation+9+d)%9;
+                 if(o->method&&row==2)o->rotation=wtNextArc(o->rotation,d);
                  if(o->method&&row==3)o->centre=(o->centre+4+d)%4;
                  if(row==4)draft.force=(draft.force+11+d)%11;
                  if(row==5)draft.vibration=(draft.vibration+11+d)%11;
                  if(row==9)o->returnGain=(SDL_clamp((o->returnGain+2)%7+d,0,6)+5)%7;
                  if(row==8)o->boost=SDL_clamp(o->boost+d,0,4);
-                 if(row==10)draft.tyreFeel=SDL_clamp(draft.tyreFeel+d,0,3);
+                 if(row==10)draft.tyreFeel=SDL_clamp(draft.tyreFeel+d,0,4);
                  if(row==6||row==7)draft.haptic[9-row]=(draft.haptic[9-row]+11+d)%11;
                 }else if(page==DETAIL){if(row<6)draft.detail[row]=(draft.detail[row]+3+d)%3;}
                 else if(page==ADVANCED&&row<4){draft.advanced[row]=(draft.advanced[row]+4+d)%4;}
@@ -3157,7 +3165,7 @@ static void frame_gl(void *arg)
     glProgramEnvParameter4fARB(GL_FRAGMENT_PROGRAM_ARB,30,current.fx[2]/3.f,current.fx[3]*.5f,(g_frame%1500)/1500.f,-(g_frame%2400)/2400.f);
     if(current.fx[9])coastSurface();
     else glProgramEnvParameter4fARB(GL_FRAGMENT_PROGRAM_ARB,29,0,0,0,coveragePhase());
-    draw_track_card();
+    draw_track_card();wtDrawHud();
     if(!g_guest_viewport_coords)maybe_screenshot(g_frame);
     maybe_peek();
     g_frame++;

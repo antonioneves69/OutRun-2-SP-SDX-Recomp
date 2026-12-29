@@ -2,9 +2,26 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
+## Wheel Test 11
+
+Extract the portable ZIP to a new folder. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to calibrate the axes. Keep wheel output off until the controls work. Start with low driver strength and the **5%** game limit. **F8** cuts game forces for this session. Stop immediately if the wheel pulls away from centre.
+
+In **Pit stop → Drivers & feedback**, choose **Physics** or **Combined**. Open **FFB method & setup**, select **Enhanced** or **Direct Drive** and open **Calibration & live graph**. Return to Wheel setup and choose **Apply settings** to save. Keep a separate copy of older settings. Earlier builds cannot interpret extended output profiles.
+
+1. **Wheel rotation**. In the wizard, confirm centre, then hold exactly a quarter turn left and a quarter turn right from centre. The game estimates total travel between 180° and 1440° from the calibrated axis. Check it against your driver. Use the manual preset if the driver applies a nonlinear steering curve. This adjusts the software force calculation. Your driver's lock and steering range stay unchanged.
+2. **Calibration wizard**. Check the suggested response curve. The draft begins at zero minimum with adaptive compensation off. The optional **Try spring once** button requests up to 0.6 seconds of spring force, capped at 5% or the game limit if lower. Hold the rim just off centre and try the lowest minimum first. Raise it one step at a time only if needed. Choose **Keep in setup** or press **Esc** to undo the wizard. No automatic force sweep.
+3. **Adaptive minimum**. Set Minimum force above zero to use this option. It reduces compensation as the wheel moves faster or further from centre. The minimum is a share of the selected output limit.
+4. **Response curve**. Gear and Belt lift the lighter steering loads. Linear DD preserves the base response. Use zero minimum for a direct drive baseline. Original keeps the previous response.
+5. **DirectInput updates**. Direct Drive updates a running effect on compatible devices and renews the short expiry periodically. Check the dynamic flag, starts and live updates in the wheel log. Drivers that reject live changes fall back to finite starts.
+6. **Tyre feel → Advanced**. On the main Wheel setup page, try the same bend while gripping and drifting. The steering load builds and then falls as estimated grip drops. Works with all three methods, subject to available spring headroom.
+7. **Dynamic damping and Soft lock**. Adjust separately. Damping adds resistance to steering movement at speed. Soft lock builds over the final 10% of the calibrated game steering range. It is a force cue and cannot enforce a physical stop.
+8. **Force graph**. Inspect recent peaks or switch on the in-race overlay for this session. Cyan shows steering, gold centring, white vibration and pink marks the limit. The graph shows command history relative to the selected limit. Classic spring values are estimates. Measuring physical torque requires separate hardware.
+
+Classic retains driver effects. The wizard, steering curves, adaptive minimum, dynamic damping and soft lock use software centring. Leave new effects off for your previous steering response. Share your wheel, driver range, estimated range, method, force limit, settings, and relevant `[wheel]` log lines. Physical feedback still needs wheel-owner testing.
+
 ## MOZA R3 input test
 
-This is a local test build based on Wheel Test 10. Use a fresh folder. Physical R3 feedback is unconfirmed.
+Wheel Test 11 includes the Wheel Test 10 R3 input changes. Physical R3 feedback is unconfirmed.
 
 1. Press **W** in the launcher. Check the selected wheel, calibrate steering and both pedals, then leave game FFB off while testing buttons.
 2. On the input preview, press each control separately. Check the last input shown under the meters. **Button 127** means SDL index 126. A directional switch may show as **POV 1 Up**. Return it to centre between directions.
@@ -16,7 +33,7 @@ This is a local test build based on Wheel Test 10. Use a fresh folder. Physical 
 
 This experimental build includes the RC5 Fix 3 input monitor, calibration and offline setup. It adds a way to feel corner entry and the transition to a slide through the steering spring. It estimates grip from steering, speed and the car's slide angle. The arcade game does not supply individual tyre loads here.
 
-1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel10-r3.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
+1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel11.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
 2. In **Pit stop → Drivers & feedback**, choose **Physics** or **Combined**. **Original** keeps the arcade board response. Open **FFB method & setup → Tyre feel** and choose **Apply settings**.
 3. Drive the same bend with **Off** and **Medium** at similar speed. Keep the car, force limit, boost, centring strength and method the same. Compare how the wheel loads up when turning in, how the resistance changes as the car slides and how it settles when you straighten out.
 
@@ -53,13 +70,13 @@ This kit opens at the live input preview for a fresh Thrustmaster T300RS setup m
 2. On the first wheel preview, check centre, both steering stops, accelerator and brake. **R** restarts calibration if needed. **B** edits the buttons. **Esc** cancels without saving.
 3. Game FFB starts off. **Enter** saves the profile. For a force test, start with low driver strength and tap **F** once for 5% before saving. **F8** cuts game forces. Existing saved setups take priority. Other wheel layouts keep the regular setup wizard.
 
-## Wheel Test 09 · Compare wheel feedback from the pause menu
+## Compare wheel feedback from the pause menu
 
-The following setup steps also apply to Wheel Test 10 R3. Start with **Start.exe**, supply your own game files, then press **W** in the launcher. Centre the wheel, calibrate the axes and check the pedal meters with forces off. Press **F** to cycle Off, 5%, 10% and 20%. Save with **Enter**. Keep the driver at a low setting and begin at **5%** in the game. **F8** cuts game output for the session. Stop immediately if the wheel pulls away from centre.
+The following setup steps also apply to Wheel Test 11. Start with **Start.exe**, supply your own game files, then press **W** in the launcher. Centre the wheel, calibrate the axes and check the pedal meters with forces off. Press **F** to cycle Off, 5%, 10% and 20%. Save with **Enter**. Keep the driver at a low setting and begin at **5%** in the game. **F8** cuts game output for the session. Stop immediately if the wheel pulls away from centre.
 
 Open **Pause → Drivers & feedback → FFB method & setup**. Select a method and **Apply settings**. Back cancels edits on this page. With no saved method, recognised Logitech and Thrustmaster profiles start on **Enhanced**. Other profiles start on Classic. A saved method, including Classic, takes priority across the installation. Choosing a method leaves the launcher force limit unchanged.
 
-### What to try in 09
+### Comparing methods
 
 * **Compare methods** opens a table for Classic, Enhanced and Direct Drive. Left and right select a candidate. Choose **Test spring** or **Test vibration** to request a short effect. **Esc** restores the applied method. **Use in setup** copies the candidate into the draft. Select **Apply settings** to keep it. The table shows the initial driver response for each test. Only the person holding the wheel can confirm direction and strength.
 * **Centring strength** scales the driving spring independently of FFB boost from 50% to 200% in steps of 25%. Try 100% and 125% on the same bend. The menu tests stay fixed for comparison. Strong signals share the available output limit with the other effects.
@@ -112,7 +129,7 @@ Choose Single Player and leave **Wheel feedback** at **Physics**. Use **Test vib
 
 Drive a gentle bend and cross a road edge. Repeat with the next **FFB method** at the same game and driver limits. **Wheel tuning** remains independent. Base, Centre, Road and Both adjust the response in Physics and Combined. Auto picks Both for recognised G29/G920/G923/T300 IDs and Base otherwise. **Wheel feedback** selects the source. Original and Combined may need a restart to initialise the cabinet boards.
 
-Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 10 R3. Keep private paths, full logs, game files and `Local` off GitHub.
+Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 11. Keep private paths, full logs, game files and `Local` off GitHub.
 
 Hardware comparisons are pending. With MinGW-w64 and SDL2 headers on Windows, run `python src/check_wheel.py` for the mock SDL and DirectInput tests. They exercise limits, direction, driver faults, focus loss and expiry without game files or a physical wheel.
 

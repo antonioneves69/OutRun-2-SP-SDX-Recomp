@@ -31,10 +31,14 @@
 enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
 enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0xc00,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 /* Constant: + pushes right. Centre: -1 left .. 1 right. The rest: 0..1. */
-typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre;} WheelForces;
+typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre,pace,assist,position;} WheelForces;
 static float unit(float v){return fminf(1,fmaxf(0,v));}
 #include "or2_torque.h"
+enum { WT_SAMPLES=160 };
+typedef struct {float axis,centre,road;int limit;} WTPoint;
+typedef struct {WTPoint sample[WT_SAMPLES];unsigned head,count;Uint32 stamp;} WTTrace;
 typedef struct {
+ WTTrace trace;
  WTNative native;
  WTFilter filter;
  WTControl control;
@@ -103,12 +107,14 @@ static void wheelOpenAs(int slot,WTControl output){
  /* Both split-screen windows open both pads. Only its owner drives a wheel. */
  if(split_id&&slot!=split_id-1)return;
  if(!wtPad(g_pad[slot])||SDL_AtomicGet(&wheelCut))return;
- if(!wt.gain){fprintf(stderr,"[wheel] game FFB off, driver centring unchanged\n");return;}
  Wheel *w=&wheels[slot];
- w->control=output;w->requested=1;w->driver=-1;
+ w->control=output;w->driver=-1;
  int method=w->control.method;
  int vid=SDL_JoystickGetVendor(joy),pid=SDL_JoystickGetProduct(joy);
  w->model=wtOutputModel(vid,pid,SDL_JoystickName(joy));
+ /* The rotation wizard can suggest a curve with forces disabled. */
+ if(!wt.gain){fprintf(stderr,"[wheel] game FFB off, driver centring unchanged\n");return;}
+ w->requested=1;
  if(!w->model||!SDL_JoystickGetAttached(joy)){
   fprintf(stderr,"[wheel] %04x:%04x unavailable or input only\n",vid,pid);return;
  }
@@ -196,7 +202,7 @@ static void wtApplyMethod(int retry){
    wheelOpen(i);
   }
   SDL_LockJoysticks();
-  if(wtPack(w->control)!=wtPack(current.output))w->hasTrace=0;
+  if(wtPack(w->control)!=wtPack(current.output)){w->hasTrace=0;w->trace=(WTTrace){0};}
   w->control=current.output;
   SDL_UnlockJoysticks();
  }
@@ -311,6 +317,20 @@ static int wheelTune(int model,int setting){
  if(setting>=1&&setting<=4)return setting-1;
  return model==29||model==920||model==923||model==300?3:0;
 }
+/* At 40 Hz, hold four seconds of commands per seat. No file I/O and
+   no measurement of physical torque. Snapshot under SDL's joystick lock. */
+static void wtPlot(Wheel *w,Uint32 now,float axis,float centre,float road,int limited){
+ WTTrace *t=&w->trace;
+ if(t->count&&now-t->stamp<25){
+   WTPoint *p=&t->sample[(t->head+WT_SAMPLES-1)%WT_SAMPLES];
+   if(fabsf(axis)>fabsf(p->axis))p->axis=axis;
+   if(fabsf(centre)>fabsf(p->centre))p->centre=centre;
+   p->road=fmaxf(p->road,road);p->limit|=limited;return;
+ }
+ t->sample[t->head]=(WTPoint){axis,centre,road,limited};
+ t->head=(t->head+1)%WT_SAMPLES;t->stamp=now;
+ if(t->count<WT_SAMPLES)t->count++;
+}
 static void wtRecord(Wheel *w,float axis,float shake,float angle,int test){
  float peak=fabsf(axis)+shake;
  if(!w->hasTrace||w->lastKind!=test||peak>w->tracePeak){
@@ -351,10 +371,13 @@ static void wtMixSend(int slot,const WheelForces *f,int setting,float pos,Uint32
     wheelSet(w,W_SINE,&e,e.periodic.magnitude!=0);
    }
   }
+  if(f->race)wtPlot(w,now,r.axis,r.centering,r.road,r.limited);
   wtRecord(w,r.torque,r.wave,wtAngle(w->model,w->control,pos),0);
   if(now-w->reportAt>=5000){
    fprintf(stderr,"[wheel] %s peak request %+.3f%% wave %.3f%% at %+.1f deg / driver %d / cap %d%%\n",
     native?"DirectInput":"Enhanced",w->axisPeak*100,w->wavePeak*100,w->lastAngle,w->driver,wt.gain);
+   if(native)fprintf(stderr,"[wheel] DirectInput finite starts %u / live updates %u / dynamic %d\n",
+     w->native.starts,w->native.updates,w->native.continuous);
    w->reportAt=now;
   }
  }
@@ -416,6 +439,11 @@ static void wheelSend(int slot,const WheelForces *f,int setting){
   e.periodic.magnitude=(Sint16)level(unit(f->sine));
   e.periodic.period=(Uint16)fminf(1000,fmaxf(4,f->period));
   wheelSet(w,W_SINE,&e,e.periodic.magnitude!=0);
+  if(f->race){
+   float cent=wtClamp(f->centre-f->position)*f->spring;
+   cent=copysignf(fminf(fabsf(cent),f->saturation),cent);
+   wtPlot(w,SDL_GetTicks(),f->constant+cent,cent,f->sine,sum>=1.f);
+  }
   wtRecord(w,f->constant,f->sine,0,0);
   /* Report the bounded request, separately from raw physics and device
      status. A driver accepting an effect does not establish motor torque. */
@@ -443,7 +471,15 @@ static SDL_sem *wheelWake;
    driver command expires independently of the test clock. */
 static int wtTestStep(Wheel *w,int slot,Uint32 now){
  Uint32 age=now-w->testAt;
- if(!w->control.method)return age<150;
+ if(!w->control.method){
+  if(age>=150)return 0;
+  if(w->lastKind==2){
+   if(!wtPad(g_pad[slot])||!SDL_GameControllerGetAttached(g_pad[slot]))return 0;
+   float estimate=-wtSteering(g_pad[slot])/32767.f*w->wavePeak;
+   wtPlot(w,now,estimate,estimate,0,0);
+  }else wtPlot(w,now,0,0,w->wavePeak,0);
+  return 1;
+ }
  int spring=w->testSpring;
  if(age>=(spring?600:150)||SDL_AtomicGet(&wheelLive))return 0;
  if(now-w->testTick<10)return 1;
@@ -465,6 +501,7 @@ static int wtTestStep(Wheel *w,int slot,Uint32 now){
   }
   w->sent[0]=e;w->on[0]=1;w->driver=wheelStatus(w,0);
  }
+ wtPlot(w,now,spring?torque:0,spring?torque:0,spring?0:fabsf(torque),0);
  wtRecord(w,torque,0,angle,spring?2:1);
  return 1;
 }
@@ -556,7 +593,7 @@ static SDL_SpinLock frameLock;
 static SDL_atomic_t menuMoves,menuChoices;
 static struct {
  int seat,gear,crash,outside,shiftSign,wall;
- float slide,lastSlide,noise,impact,flex;
+ float slide,lastSlide,noise,impact,flex,priorSteer,trail;
  Uint32 last,shiftAt,impactAt,seed;
  int moves,choices,notchSign,choice;Uint32 notchAt;
 } feel={.seat=-1,.seed=0x9e3779b9u};
@@ -576,11 +613,11 @@ static float wtEase(float a,float b,float v){
 }
 static float wtTyreCue(const WheelFrame *s,float dt,float slide,int hit){
  const WheelCar *c=&s->car;
- if(!s->race||s->source==FEEL_ORIGINAL||s->tyreFeel<1||s->tyreFeel>3||
+ if(!s->race||s->source==FEEL_ORIGINAL||s->tyreFeel<1||s->tyreFeel>4||
     !s->force||hit||c->crash||c->wall||((c->left|c->right)&GROUND_OUT)||
     !isfinite(c->speed)||!isfinite(slide)||!isfinite(s->steering)||
     !isfinite(dt)||dt<0||dt>.125f||c->speed<=24.f){
-  feel.flex=0;return 0;
+  feel.flex=feel.priorSteer=feel.trail=0;return 0;
  }
  float steer=fabsf(s->steering),slip=fabsf(slide);
  float turn=wtEase(.005f,.085f,steer);
@@ -590,10 +627,22 @@ static float wtTyreCue(const WheelFrame *s,float dt,float slide,int hit){
  float target=speed*(.32f*load*(1-release)-.42f*turn*release);
  /* Slower take-up than unloading. The exponential step gives the same
     settling time on the 100 and 200 Hz writers and tolerates jitter. */
+ if(s->tyreFeel==4){
+   /* Grip estimate from the available steering, speed, car slip and
+      contact flags. No individual front tyre forces in this snapshot.
+      Relaxation delays initial load, then trail falls before full drift. */
+   float demand=turn*(.35f+.65f*wtEase(.015f,.22f,steer));
+   float scrub=wtEase(2.f,8.f,slip);
+   float loadTarget=demand*(1.f-.25f*wtEase(.01f,.12f,feel.priorSteer-steer));
+   feel.trail+=(loadTarget-feel.trail)*(-expm1f(-dt/(loadTarget>feel.trail?.060f:.025f)));
+   feel.priorSteer=steer;
+   float surface=((c->left|c->right)&GROUND_KERB)?.72f:1.f;
+   target=speed*(.48f*feel.trail*surface*(1-scrub)-.55f*turn*scrub);
+ }
  float tau=target<feel.flex?.039f:.075f;
  feel.flex+=(target-feel.flex)*(-expm1f(-dt/tau));
  float gate=wtEase(.003f,.025f,steer)*(1-wtEase(12.f,23.f,slip));
- return (s->tyreFeel/3.f)*gate*feel.flex;
+ return (s->tyreFeel==4?1.f:s->tyreFeel/3.f)*gate*feel.flex;
 }
 static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const BoardFeel *board){
  const WheelCar *c=&s->car;float wheel=s->steering;
@@ -683,6 +732,7 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
  /* Pages 12 to 15 are the road's, the others knocks. + is left there. */
  if(board&&board->page>=0)push-=board->level*(board->page>=12?road*.35f:impacts*.5f);
  f.tyre=wtTyreCue(s,dt,feel.slide,hit);
+ f.position=wheel;f.pace=pace;f.assist=unit(steer);
  f.constant=push;
  if(f.sine!=f.terrain||hit)f.terrain=0;
  return f;
@@ -737,7 +787,7 @@ static int wheelStep(const WheelFrame *s,Uint32 now){
    const WheelCar *c=&s->car;int seat=s->seat[slot];
    if(feel.seat!=seat){
     feel.wall=c->wall;feel.seat=seat;feel.gear=c->gear;feel.crash=c->crash;feel.slide=feel.lastSlide=c->slide;
-    feel.outside=0;feel.flex=feel.noise=feel.impact=0;feel.shiftAt=feel.impactAt=0;feel.last=now;
+    feel.outside=0;feel.trail=feel.priorSteer=feel.flex=feel.noise=feel.impact=0;feel.shiftAt=feel.impactAt=0;feel.last=now;
    }
    float dt=fminf((int)(now-feel.last)/1000.f,.1f);feel.last=now;
    f=raceForces(s,now,fmaxf(dt,0),s->source==FEEL_COMBINED?&b:NULL);
@@ -749,7 +799,7 @@ static int wheelStep(const WheelFrame *s,Uint32 now){
   f.constant=fminf(1,fmaxf(-1,f.constant))*scale;f.spring=unit(f.spring)*scale;
   f.saturation=unit(f.saturation)*scale;f.damper=unit(f.damper)*scale;f.sine=unit(f.sine)*scale;
   int tune=s->race&&s->source!=FEEL_ORIGINAL?s->tuning:1;
-  f.race=s->race;
+  f.race=s->race;f.assist*=scale;
   if(s->method)wtMixSend(slot,&f,tune,s->steering,s->at);
   else wheelSend(slot,&f,tune);
   if(slot==s->slot){
@@ -759,7 +809,7 @@ static int wheelStep(const WheelFrame *s,Uint32 now){
    static int reported=-1;
    if(s->tyreFeel!=reported){
     reported=s->tyreFeel;
-    fprintf(stderr,"[wheel] tyre feel %d (0 off, 1 light, 2 medium, 3 strong) / source %d\n",reported,s->source);
+    fprintf(stderr,"[wheel] tyre feel %d (0 off, 1 light, 2 medium, 3 strong, 4 advanced) / source %d\n",reported,s->source);
    }
    push=fmaxf(push,fabsf(f.constant));sine=fmaxf(sine,f.sine);spring=fmaxf(spring,f.spring);
    if(!told)told=now;
