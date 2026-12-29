@@ -112,7 +112,7 @@ static void wheelOpenAs(int slot,WTControl output){
  if(!w->model||!SDL_JoystickGetAttached(joy)){
   fprintf(stderr,"[wheel] %04x:%04x unavailable or input only\n",vid,pid);return;
  }
- if(w->model==WT_RS50||w->model==WT_R12){
+ if(w->model==WT_RS50||w->model==WT_R12||w->model==WT_R3){
   int ix=-1;
   for(int j=0;j<SDL_NumJoysticks();j++)if(SDL_JoystickGetDeviceInstanceID(j)==SDL_JoystickInstanceID(joy)){ix=j;break;}
   if(!wtCanForce(ix)){fprintf(stderr,"[wheel] ambiguous direct drive device\n");return;}

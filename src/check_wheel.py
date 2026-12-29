@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 10 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 10 R3 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -265,8 +265,8 @@ static void outputTests(void){
  puts("PASS: native axis and device matching, SDL and DirectInput direction, expiry, cutoff, failure and retry");
 }
 static void boostTests(void){
- for(int i=0;i<2;i++){
-  int model=i?WT_RS50:WT_R12;
+ for(int i=0;i<3;i++){
+  int model=i==2?WT_R3:i?WT_RS50:WT_R12;
   int reference=0;
   for(int b=0;b<=4;b++){
    Wheel *w=reset(model,5,0);
@@ -360,6 +360,11 @@ static void centringTests(void){
  puts("PASS centring 50..200, T300/G923, unchanged vibration and bounded output");
 }
 static void directDriveTests(void){
+ assert(wtOutputModel(0x346e,5,NULL)==WT_R3);
+ assert(!wtOutputModel(0x346e,5,"MOZA R3 Pedals"));
+ assert(!wtOutputModel(0x346e,0xff,"MOZA Racing R3"));
+ assert(!wtOutputModel(0xabcd,5,"MOZA R3"));
+ assert(!wtIdentify(0x346e,0xff,"MOZA R30"));
  assert(wtOutputModel(0x046d,0xc276,NULL)==WT_RS50);
  assert(wtOutputModel(0x046d,0xc272,"Logitech RS50 Base")==WT_RS50);
  assert(!wtOutputModel(0x046d,0xc272,"Logitech PRO Racing Wheel"));
@@ -368,8 +373,8 @@ static void directDriveTests(void){
  assert(!wtOutputModel(0x046d,0xc276,"Logitech RS50 Pedals"));
  assert(!wtOutputModel(0x346e,0xff,"MOZA R12")&&wtOutputModel(0x346e,0x1c,NULL)==WT_R12);
  assert(wheelUseX(0x046d,0xc276,1)&&!wheelUseX(0x046d,0xc276,2));
- for(int k=0;k<2;k++){
-  int model=k?WT_RS50:WT_R12;
+ for(int k=0;k<3;k++){
+  int model=k==2?WT_R3:k?WT_RS50:WT_R12;
   reset(model,5,1);
   WheelFrame s={.method=WT_ENHANCED,.force=defaults.force,.vibration=defaults.vibration};
   memcpy(s.haptic,defaults.haptic,sizeof(s.haptic));s.car.speed=160;
@@ -394,7 +399,7 @@ static void directDriveTests(void){
  }
 }
 static void softwareTests(void){
- int count=0;int models[]={920,923,300,0,WT_R12,WT_RS50};
+ int count=0;int models[]={920,923,300,0,WT_R12,WT_RS50,WT_R3};
  for(int i=0;i<0x650000;i++){
   WTControl o=wtUnpack(i);assert(wtOptionsOK(o));
   if(wtPack(o)==i)count++;else assert(!wtPack(o));
@@ -412,7 +417,7 @@ static void softwareTests(void){
  o.centre=3;assert(!wtMix(&filter,923,o,&in,.5f,120,120,3,.05f,0).torque);
  assert(!wtMix(&filter,923,o,&in,NAN,140,140,3,.05f,0).torque&&!filter.valid);
  int cases=0;
- for(int m=0;m<6;m++)for(int method=1;method<=2;method++)for(int g=5;g<=20;g*=2){
+ for(int m=0;m<(int)(sizeof models/sizeof *models);m++)for(int method=1;method<=2;method++)for(int g=5;g<=20;g*=2){
   reset(models[m],g,1);
   for(int j=0;j<8;j++)for(int k=0;k<9;k++)for(int l=0;l<4;l++){
    for(int gain=0;gain<7;gain++)for(int boost=0;boost<=4;boost++){
@@ -552,7 +557,7 @@ int main(void){
     tyreTests();boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
     outputTests();
     playback();
-    int models[]={300,29,920,923,WT_R12,WT_RS50},gains[]={0,5,10,20};
+    int models[]={300,29,920,923,WT_R12,WT_RS50,WT_R3},gains[]={0,5,10,20};
     int terrain[]={0,GROUND_ROUGH,GROUND_KERB,GROUND_EDGE};
     assert(wtIdentify(0x044f,0xb66e,NULL)==300);
     assert(wtIdentify(0x046d,0xc266,NULL)==923);
@@ -566,10 +571,10 @@ int main(void){
     assert(wtIdentify(0x0000,6,"R12")==0);
     int trials=0;
     int noSat[4]={0}; double maxExtra[4]={0};
-    static Request base[6][4][9][4][7][2][3][4];
+    static Request base[sizeof models/sizeof *models][4][9][4][7][2][3][4];
     for(raceReturn=0;raceReturn<7;raceReturn++)
     for(raceBoost=0;raceBoost<=4;raceBoost++)
-    for(int m=0;m<6;m++)for(int g=0;g<4;g++)for(int mode=0;mode<4;mode++)
+    for(int m=0;m<(int)(sizeof models/sizeof *models);m++)for(int g=0;g<4;g++)for(int mode=0;mode<4;mode++)
     for(int speed=0;speed<=320;speed+=40)for(int t=0;t<4;t++)
     for(int slide=-45;slide<=45;slide+=15)for(int hit=0;hit<=1;hit++)
     for(int fade=0;fade<=100;fade+=50)for(int j=0;j<4;j++){
@@ -596,7 +601,7 @@ int main(void){
     for(int i=0;i<4;i++)printf("No-saturation bound, mode %d: %d / %d exceed, max +%.4f pct points\n",
                                i,noSat[i],trials/4,maxExtra[i]*.01);
     printf("model %% B lock  slope    cap    15deg  flat   rough  kerb (nominal percent)\n");
-    for(int m=0;m<6;m++)for(int g=1;g<4;g++)for(int mode=0;mode<4;mode++)
+    for(int m=0;m<(int)(sizeof models/sizeof *models);m++)for(int g=1;g<4;g++)for(int mode=0;mode<4;mode++)
         printTrial(models[m],gains[g],mode,m==0?1080:900);
     return 0;
 }

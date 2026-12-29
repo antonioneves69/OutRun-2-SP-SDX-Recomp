@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-enum { WT_AXES=16, WT_KEYS=9 };
+enum { WT_AXES=16, WT_KEYS=9, WT_BUTTONS=128, WT_HATS=4, WT_INPUTS=WT_BUTTONS+4*WT_HATS };
 typedef struct {
  int steer,mid,left,right,gas,idle,full,brake,free,down;
  int seat,gain,keys[WT_KEYS];
@@ -18,13 +18,13 @@ typedef struct {
 static WTProfile wt;
 static char wtGuid[33];
 static int wtActive;
-enum { WT_GENERIC=1, WT_R12=12, WT_RS50=50, WT_KD3=303, WT_FANATEC=820, WT_TMX=151, WT_DFGT=299 };
+enum { WT_GENERIC=1, WT_R3=3, WT_R12=12, WT_RS50=50, WT_KD3=303, WT_FANATEC=820, WT_TMX=151, WT_DFGT=299 };
 static const struct WTDefault {int model; const char *name; int dead,pedal,spring,damper;} wtPresets[]={
  {WT_GENERIC,"Universal",3,5,70,60},{29,"Logitech G29",2,4,100,100},{920,"Logitech G920",2,4,100,100},
  {923,"Logitech G923",2,4,95,90},{25,"Logitech G25",3,5,100,85},{27,"Logitech G27",3,5,100,85},
  {WT_DFGT,"Driving Force GT",3,6,95,80},{300,"Thrustmaster T300RS / GT",1,4,85,80},
  {248,"Thrustmaster T248",2,4,85,85},{150,"Thrustmaster T150",2,5,90,90},{WT_TMX,"Thrustmaster TMX",2,5,90,90},
- {3,"MOZA R3",1,3,75,65},{5,"MOZA R5",1,3,70,60},{9,"MOZA R9",1,3,60,55},
+ {WT_R3,"MOZA R3",1,3,75,65},{5,"MOZA R5",1,3,70,60},{9,"MOZA R9",1,3,60,55},
  {WT_R12,"MOZA R12",1,3,55,50},{WT_RS50,"Logitech RS50",1,3,65,55},
  {WT_FANATEC,"Fanatec CSL DD / GT DD Pro",1,3,65,60},{WT_KD3,"VelocityOne Race KD3",1,4,75,70}
 };
@@ -60,13 +60,18 @@ static int wtIdentify(int vid,int pid,const char *name){
  if(strstr(id,"kd3")&&(strstr(id,"velocityone")||strstr(id,"turtlebeach")||strstr(id,"racekd3")))return WT_KD3;
  if(vid==0x346e){
    if(pid==6||pid==0x16||pid==0x1c)return WT_R12;
-   if(pid==5)return 3;
+   if(pid==5)return WT_R3;
    if(pid==4)return 5;
    if(pid==2)return 9;
    const char *model=strstr(id,"r12");
    if(model&&!(model[3]>='0'&&model[3]<='9'))return WT_R12;
  }
- if(strstr(id,"mozar3"))return 3;
+ const char *r3=strstr(id,"mozar3");
+ if(!r3&&vid==0x346e)r3=strstr(id,"r3");
+ if(r3){
+   const char *suffix=strstr(r3,"r3")+2;
+   if(*suffix<'0'||*suffix>'9')return WT_R3;
+ }
  if(strstr(id,"mozar5"))return 5;
  if(strstr(id,"mozar9"))return 9;
  if((vid==0xeb7&&pid==0x20)||strstr(id,"csldd")||strstr(id,"gtddpro"))return WT_FANATEC;
@@ -104,6 +109,7 @@ static int wtIdentify(int vid,int pid,const char *name){
    calibration but cannot grant output to an unrecognised USB device. */
 static int wtOutputModel(int vid,int pid,const char *name){
  int model=wtIdentify(vid,pid,name);
+ if(model==WT_R3)return vid==0x346e&&pid==5?model:0;
  if(model==WT_RS50)return vid==0x046d&&(pid==0xc276||pid==0xc272)?model:0;
  if(model==WT_R12)return vid==0x346e&&(pid==6||pid==0x16||pid==0x1c)?model:0;
  return model;
@@ -139,12 +145,16 @@ static int wtMatch(int ix,const char *s){
 static int wtPeripheral(int ix){
  return wtShifter(ix)||wtCRP(ix)||(wtActive&&(wtMatch(ix,wt.pedals)||wtMatch(ix,wt.shifter)));
 }
-static int wtCanForce(int ix){
+enum { WT_FORCE_OK, WT_UNVERIFIED, WT_DUPLICATE };
+static int wtForceCheck(int ix){
  if(ix<0||ix>=SDL_NumJoysticks()||!wtOutputModel(SDL_JoystickGetDeviceVendor(ix),
-    SDL_JoystickGetDeviceProduct(ix),SDL_JoystickNameForIndex(ix)))return 0;
+    SDL_JoystickGetDeviceProduct(ix),SDL_JoystickNameForIndex(ix)))return WT_UNVERIFIED;
  char guid[33];wtDeviceGuid(ix,guid);
- for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix&&wtMatch(j,guid))return 0;
- return 1;
+ for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix&&wtMatch(j,guid))return WT_DUPLICATE;
+ return WT_FORCE_OK;
+}
+static int wtCanForce(int ix){
+ return wtForceCheck(ix)==WT_FORCE_OK;
 }
 static SDL_Joystick *wtOpenGuid(const char *s){
  int found=-1;
@@ -155,6 +165,17 @@ static SDL_Joystick *wtOpenGuid(const char *s){
  return found<0?NULL:SDL_JoystickOpen(found);
 }
 static int wtAxisOK(int v){return v>=-32768&&v<=32767;}
+/* Slots 0..127 are physical buttons. Reserve four cardinal directions
+   per POV after them. A raw button index must never alias a POV. */
+static int wtHasPOV(const WTProfile *p){
+ for(int i=0;i<WT_KEYS;i++)if(p->keys[i]>=WT_BUTTONS)return 1;
+ return 0;
+}
+static int wtKeyPresent(SDL_Joystick *js,int key){
+ if(key<0)return key==-1;
+ if(key<WT_BUTTONS)return key<SDL_JoystickNumButtons(js);
+ return key<WT_INPUTS&&(key-WT_BUTTONS)/4<SDL_JoystickNumHats(js);
+}
 static int wtValid(const WTProfile *p,int n){
  if(p->range<25||p->range>100||(unsigned)p->steerDead>15||(unsigned)p->pedalDead>15||
     (unsigned)p->spring>100||(unsigned)p->damper>100)return 0;
@@ -175,7 +196,7 @@ static int wtValid(const WTProfile *p,int n){
  if(abs(p->full-p->idle)<4000||abs(p->down-p->free)<4000)return 0;
  if(p->gas==p->brake&&((p->full<p->idle)==(p->down<p->free)))return 0;
  for(int k=0;k<WT_KEYS;k++){
-   if(p->keys[k]<-1||p->keys[k]>127)return 0;
+   if(p->keys[k]<-1||p->keys[k]>=WT_INPUTS)return 0;
    for(int a=0;a<k;a++)if(p->keys[k]>=0&&p->keys[k]==p->keys[a])return 0;
  }
  return 1;
@@ -199,6 +220,7 @@ static int wtReadSlot(FILE *f,WTProfile *t,int version){
  if(fscanf(f,"%d %d %d %d %d %d %d %d %d %d %d %d",
     &t->steer,&t->mid,&t->left,&t->right,&t->gas,&t->idle,&t->full,&t->brake,&t->free,&t->down,&t->seat,&t->gain)!=12)return 0;
  for(int k=0;k<WT_KEYS;k++)if(fscanf(f,"%d",&t->keys[k])!=1)return 0;
+ if(version<6&&wtHasPOV(t))return 0;
  if(version>=2&&fscanf(f,"%d %d",&t->lever[0],&t->lever[1])!=2)return 0;
  if(version>=4){
    if(fscanf(f,"%d%d%d%d%d%32s%32s",&t->range,&t->steerDead,&t->pedalDead,&t->spring,&t->damper,t->pedals,t->shifter)!=7)return 0;
@@ -220,9 +242,9 @@ static int wtReadBank(const char *g,WTBank *bank){
  WTBank b={0};int ok=fscanf(f,"%31s",format)==1;
  int legacy=!strcmp(format,"SDX-Logitech-1");
  if(legacy||!strcmp(format,"SDX-Wheel-2"))b.mask=1;
- else ok=ok&&(!strcmp(format,"SDX-Wheel-3")||!strcmp(format,"SDX-Wheel-4")||!strcmp(format,"SDX-Wheel-5"))&&fscanf(f,"%d %d",&b.selected,&b.mask)==2&&
+ else ok=ok&&(!strcmp(format,"SDX-Wheel-3")||!strcmp(format,"SDX-Wheel-4")||!strcmp(format,"SDX-Wheel-5")||!strcmp(format,"SDX-Wheel-6"))&&fscanf(f,"%d %d",&b.selected,&b.mask)==2&&
     (unsigned)b.selected<WT_SLOTS&&(unsigned)b.mask<(1u<<WT_SLOTS)&&(b.mask&(1<<b.selected));
- for(int i=0;ok&&i<WT_SLOTS;i++)if(b.mask&(1<<i))ok=wtReadSlot(f,&b.slot[i],legacy?1:!strcmp(format,"SDX-Wheel-5")?5:!strcmp(format,"SDX-Wheel-4")?4:3);
+ for(int i=0;ok&&i<WT_SLOTS;i++)if(b.mask&(1<<i))ok=wtReadSlot(f,&b.slot[i],legacy?1:!strcmp(format,"SDX-Wheel-6")?6:!strcmp(format,"SDX-Wheel-5")?5:!strcmp(format,"SDX-Wheel-4")?4:3);
  fclose(f);
  if(!ok)return 0;
  *bank=b;return 1;
@@ -250,7 +272,9 @@ static int wtSaveAt(const char *g,const WTProfile *p,int selected){
  b.selected=selected;b.mask|=1<<selected;b.slot[selected]=*p;
  snprintf(tmp,sizeof tmp,"%s.%lu.tmp",path,GetCurrentProcessId());
  FILE *f=fopen(tmp,"w");if(!f)return 0;
- fprintf(f,"SDX-Wheel-5 %d %d\n",b.selected,b.mask);
+ int version=5;
+ for(int i=0;i<WT_SLOTS;i++)if((b.mask&(1<<i))&&wtHasPOV(&b.slot[i]))version=6;
+ fprintf(f,"SDX-Wheel-%d %d %d\n",version,b.selected,b.mask);
  for(int i=0;i<WT_SLOTS;i++)if(b.mask&(1<<i)){
    const WTProfile *v=&b.slot[i];
    wtWriteSlot(f,v);
@@ -280,14 +304,26 @@ static int wtInstall(const char *g,const WTProfile *p){
  const char *buttons[]={"start","a","b","y","dpup","dpdown","back","leftshoulder","rightshoulder"};
  char map[640];
  if(!wtGuidOK(g)||!strcmp(p->pedals,g)||!strcmp(p->shifter,g)||!wtValid(p,WT_AXES))return 0;
- int n=snprintf(map,sizeof map,"%s,SDX calibrated wheel,leftx:a%d%s,dpleft:h0.8,dpright:h0.2,",
+ int n=snprintf(map,sizeof map,"%s,SDX calibrated wheel,leftx:a%d%s,",
      g,p->steer,p->left>p->right?"~":"");
  if(!*p->pedals)n+=snprintf(map+n,sizeof map-n,"righttrigger:a%d%s,lefttrigger:a%d%s,",
     p->gas,p->full<p->idle?"~":"",p->brake,p->down<p->free?"~":"");
- for(int k=0;k<WT_KEYS;k++)if(p->keys[k]>=0)
-    n+=snprintf(map+n,sizeof map-n,"%s:b%d,",buttons[k],p->keys[k]);
- if(p->keys[4]<0)strcat(map,"dpup:h0.1,");
- if(p->keys[5]<0)strcat(map,"dpdown:h0.4,");
+ unsigned used=0;
+ for(int k=0;k<WT_KEYS;k++){
+   int key=p->keys[k];
+   if(key<0)continue;
+   if(key<WT_BUTTONS)n+=snprintf(map+n,sizeof map-n,"%s:b%d,",buttons[k],key);
+   else{
+     int hat=(key-WT_BUTTONS)/4,mask=1<<((key-WT_BUTTONS)%4);
+     if(!hat)used|=mask;
+     n+=snprintf(map+n,sizeof map-n,"%s:h%d.%d,",buttons[k],hat,mask);
+   }
+ }
+ /* Leave the original menu and shift shortcuts on unclaimed directions. */
+ if(!(used&8))strcat(map,"dpleft:h0.8,");
+ if(!(used&2))strcat(map,"dpright:h0.2,");
+ if(!(used&1)&&p->keys[4]<0)strcat(map,"dpup:h0.1,");
+ if(!(used&4)&&p->keys[5]<0)strcat(map,"dpdown:h0.4,");
  for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtMatch(ix,g)&&wtCRP(ix))return 0;
  if(SDL_GameControllerAddMapping(map)<0)return 0;
  wt=*p;
