@@ -1,7 +1,26 @@
-OUTRUN 2 SP SDX     /     RATTEST 14
-Windows x64, experimentell version baserad på Wheel Test 13 R4.
+OUTRUN 2 SP SDX     /     RATTEST 15
+Windows x64, experimentell version baserad på Wheel Test 14.
 
-NYTT I RATTEST 14
+TEST I SEX STEG
+1. Packa upp Portable-win64 i en ny mapp och kör Setup.cmd.
+   Välj dina egna uppackade SDX 1.003-filer och Build & install.
+2. Fäst ratten, välj låg kraft i drivrutinen och ha nödstopp nära.
+   Start.exe → W. Kontrollera styrning och pedaler utan kraft.
+   På CSL DD växlar Tab mellan enheterna. Spara rätt val med Enter.
+3. Efter kalibreringen väljer F startstyrka. Börja med 5 % och
+   spara med Enter. Kontrollera Wheel Test 15 i Local/runtime.log.
+4. Kör Single Player med Physics, Enhanced och samma rattutslag
+   som i drivrutinen. Välj Tyre feel → Medium och Apply settings.
+5. Testa en kurva. Vill du ha mer motstånd, höj Corner resistance
+   ett steg och spara. Kör samma kurva igen med samma hastighet.
+6. Om ratten känns förutsägbar kan du jämföra två nivåer på Race
+   strength. Behåll övriga värden. Avbryt vid oväntade rörelser.
+
+NYTT I RATTEST 15
+Vanlig asfalt slår inte längre ut däckkänslan. Sandvibrationer
+avtar när du är tillbaka på vägen. Med Corner resistance över
+100 % kommer motståndet tidigare i svaga kurvor. Tyre feel
+finns i grundmenyn. Original använder arkadens egna krafter.
 Med aktiv ratt öppnar Paus → Wheel FFB & drivers den enkla menyn.
 Race strength gäller bara lopp. Höger begär fem procentenheter till.
 Läs varningen och bekräfta varje höjning separat. Vänster sänker.
@@ -23,7 +42,7 @@ KOM IGÅNG
 • Håll Shift vid start för att välja skärm och grafik. Testversionen
   börjar i 1080p och 60 Hz. Guidens XInput-rutor gäller handkontroller.
 
-NYTT I RATTEST 14
+FLER TESTVERKTYG
 - Starta Scan-Inputs.cmd utan motortest. Välj ratt med Tab, vrid den
   lite och prova pedalerna var för sig. S sparar en lokal rapport.
 - KD3 och MOZA R3 använder Enhanced om ingen metod redan sparats.

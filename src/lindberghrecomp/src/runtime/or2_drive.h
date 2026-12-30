@@ -44,7 +44,7 @@ static void drive_effects(void){
  unsigned car=GVA(0x8279da0);
  int gear=rd32(car+0x3c0),drift=(signed char)rd8(car+0xde6)>0;
  unsigned left=rd32(car+0x404),right=rd32(car+0x408);
- int wall=rd32(car+0x460)!=0;
+ int wall=(rd8(car+6)&2)!=0; /* 0x460 holds surface flags. */
  if(prior!=seat||(rumbling>=0&&rumbling!=slot)||(triggerSlot>=0&&triggerSlot!=slot)){
   stop_rumble();for(int i=0;i<6;i++)recent[i]=speed;
   hit=shift=0;prior=seat;oldGear=gear;contact=wall;next=0;

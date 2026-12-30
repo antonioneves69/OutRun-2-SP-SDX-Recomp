@@ -122,12 +122,14 @@ static void wtTuneControl(int back,int select,int delta){
  if(page==WHEEL_BASIC){
   if(row>=1&&row<=3&&d){
    int *v=&draft.trim[row-1];*v=SDL_clamp(*v+d,-10,10);
-  }else if(row==4&&select){wtGraphFromBasic=1;page=WHEEL_GRAPH;row=0;}
-  else if(row==5&&select){page=WHEEL_LAB;row=0;}
+  }else if(row==4&&d&&draft.wheel!=1){
+   draft.tyreFeel=SDL_clamp(draft.tyreFeel+d,0,4);
+  }else if(row==5&&select){wtGraphFromBasic=1;page=WHEEL_GRAPH;row=0;}
+  else if(row==6&&select){page=WHEEL_LAB;row=0;}
   return;
  }
  if(page==WHEEL_GRAPH){
-  if(back||(select&&row==1)){page=wtGraphFromBasic?WHEEL_BASIC:WHEEL_TUNE;row=wtGraphFromBasic?4:5;}
+  if(back||(select&&row==1)){page=wtGraphFromBasic?WHEEL_BASIC:WHEEL_TUNE;row=5;}
   else if(!row&&d)wtHud=!wtHud;
   return;
  }
@@ -214,7 +216,7 @@ static void wtDrawHud(void){
  glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glPopAttrib();glUseProgram(program);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fb);
 }
 static int or_count(void){
- if(page==WHEEL_BASIC)return 9;
+ if(page==WHEEL_BASIC)return 10;
  if(page==WHEEL_RISK)return 2;
  if(page==WHEEL_TUNE)return 8;
  if(page==WHEEL_GUIDE)return guide.step<3?1:3;
@@ -229,7 +231,7 @@ static int or_count(void){
  if(page==KEYS&&!split_id)return OR_KEYS+2;
  const int rows[]={11,11,11,PAD_COUNT+4,2,2,16,4,4,9,9,7,16,7,5,8,0,6};return rows[page];
 }
-static int or_step(void){return page==WHEEL_BASIC?39:page==INPUT_TEST?37:page==INPUT_CAL?39:page==ARCADE?36:page==WHEEL_COMPARE?45:page==WHEEL_TUNE?40:page==WHEEL_GUIDE?47:page==WHEEL_GRAPH?47:page==WHEEL_LAB?23:page==TIME_TRIAL?32:split_id&&page==HOME?41:page==MIXER?43:page==DETAIL?49:page==KEYS?(split_id?36:31):page==PAD?29:page==COAST?26:page==VIDEO?35:page==PERFORMANCE?43:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?25:72;}
+static int or_step(void){return page==WHEEL_BASIC?35:page==INPUT_TEST?37:page==INPUT_CAL?39:page==ARCADE?36:page==WHEEL_COMPARE?45:page==WHEEL_TUNE?40:page==WHEEL_GUIDE?47:page==WHEEL_GRAPH?47:page==WHEEL_LAB?23:page==TIME_TRIAL?32:split_id&&page==HOME?41:page==MIXER?43:page==DETAIL?49:page==KEYS?(split_id?36:31):page==PAD?29:page==COAST?26:page==VIDEO?35:page==PERFORMANCE?43:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?25:72;}
 static int or_top(void){return page==WHEEL_BASIC?194:page==INPUT_TEST?506:page==INPUT_CAL?311: page==WHEEL_COMPARE?312:page==WHEEL_RISK?390:page==WHEEL_TUNE?220:page==WHEEL_GRAPH?447:page==WHEEL_GUIDE?(guide.step<3?482:398):page==WHEEL_LAB?197:page==FEEDBACK?158:page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:split_id&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
 static int or_hit(int x,int y,int *dir){
  int w,h;SDL_GetWindowSize(g_win.win,&w,&h);
@@ -245,13 +247,17 @@ static const wchar_t *wtMethodName(int i){
 static const wchar_t *or_label(int i,wchar_t *v){
  if(page==HOME&&wtActive&&i==canRetry+(split_id?3:4))return L"Wheel FFB & drivers";
  if(page==WHEEL_BASIC){
-  static const wchar_t *names[]={L"Race strength",L"Centring",L"Corner resistance",L"Road effects",L"Force graph",L"Advanced",L"Drivers & feedback",L"Reset mix",L"Apply settings"};
+  static const wchar_t *names[]={L"Race strength",L"Centring",L"Corner resistance",L"Road effects",L"Tyre feel",L"Force graph",L"Advanced",L"Drivers & feedback",L"Reset mix",L"Apply settings"};
   if(!i){
    Wheel *w=&wheels[pad_slot(driver_id())];
    if(!wt.gain||SDL_AtomicGet(&wheelCut))wcscpy(v,L"Off");
    else if(!wheelReady(pad_slot(driver_id())))wcscpy(v,L"Unavailable");
    else swprintf(v,64,L"%d%%",wtRaceCap(w));
   }else if(i<=3)swprintf(v,64,L"%d%%",100+10*draft.trim[i-1]);
+  else if(i==4){
+   static const wchar_t *levels[]={L"Off",L"Light",L"Medium",L"Strong",L"Advanced"};
+   wcscpy(v,draft.wheel==1?L"Original":levels[draft.tyreFeel]);
+  }
   return names[i];
  }
  if(page==WHEEL_RISK)return i?L"I accept the risk. Raise limit":L"Keep current limit";
@@ -488,7 +494,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
    pause_text(dc,hint,49,194,sub,ice);
  }
  if(page==WHEEL_BASIC){
-  const wchar_t *tips[]={L"Race only   /   5% steps   /   F8 cuts output",L"Return near centre and at low speed",L"Steering load in faster bends",L"Surface texture and kerbs",L"Peak command and clipping history",L"Method, response, tyres and tests",L"Driver, gamepad and force source",L"Restore the three mix sliders",L"Save mix and return to Pit stop"};
+  const wchar_t *tips[]={L"FFB strength   /   5% steps   /   F8 cuts output",L"Return near centre and at low speed",L"Steering load in faster bends",L"Surface texture and kerbs",L"Load in bends and release in slides",L"Peak command and clipping history",L"Method, response, tyres and tests",L"Driver, gamepad and force source",L"Restore the three mix sliders",L"Save mix and return to Pit stop"};
   int slot=pad_slot(driver_id());
   pause_text(dc,hint,34,98,tips[row],ice);
   const wchar_t *help=L"100% mix = stock response. Race strength caps the total.";
@@ -498,8 +504,16 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
    !wtRaiseOK(slot)?L"Connect a supported wheel and enable FFB first.":
    wtRaceCap(&wheels[slot])==100?L"Maximum command. Left lowers it for this session.":
    L"Session only. Left lowers. Right opens the warning.";
-  if(row==4)help=L"Red marks clipped commands. Gold tick = race strength.";
-  if(row==5)help=L"Changing the output method resets session strength.";
+  if(!row&&wt.gain&&wheels[slot].model!=WT_LINK&&wtRaiseOK(slot)){
+   swprintf(sub,128,L"Start %d%%    /    Session %d%%    /    Right to raise",wt.gain,wtRaceCap(&wheels[slot]));
+   if(wtRaceCap(&wheels[slot])<100)help=sub;
+  }
+  if(row==2)help=draft.wheel==1?L"Original uses arcade forces. Try Physics for tyres.":
+   L"Raise for heavier turns. Road effects stay separate.";
+  if(row==4)help=draft.wheel==1?L"Select Physics in Drivers & feedback to enable tyres.":
+   L"Try Medium first. Choose Apply settings to save.";
+  if(row==5)help=L"Red marks clipped commands. Gold tick = race strength.";
+  if(row==6)help=L"Changing the output method resets session strength.";
   pause_text(dc,hint,39,149,help,gold);
  }
  if(page==WHEEL_RISK){

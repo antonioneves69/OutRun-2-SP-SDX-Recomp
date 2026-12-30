@@ -1404,7 +1404,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 14 / 0.8.0-rc5-wheel14 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 15 / 0.8.0-rc5-wheel15 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
         if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
         break;
@@ -2996,9 +2996,9 @@ static int hotd4_pause_loop(int w, int h)
                 stop_motors();beforeWheelLab=draft;basicFromHome=0;page=WHEEL_BASIC;row=0;
             }else if(page==WHEEL_BASIC&&back){
                 draft=beforeWheelLab;page=basicFromHome?HOME:FEEDBACK;row=basicFromHome?quitRow:13;
-            }else if(page==WHEEL_BASIC&&row==6&&select){
+            }else if(page==WHEEL_BASIC&&row==7&&select){
                 page=FEEDBACK;row=1;
-            }else if(page==WHEEL_BASIC&&row<6){
+            }else if(page==WHEEL_BASIC&&row<7){
                 wtTuneControl(back,select,delta);
             }else if(page==WHEEL_LAB&&row==12&&select){
                 page=WHEEL_TUNE;row=0;
@@ -3017,7 +3017,7 @@ static int hotd4_pause_loop(int w, int h)
             }else if(page==WHEEL_LAB&&row==11&&select){
                 wtCompareBegin();page=WHEEL_COMPARE;row=0;
             }else if(page==WHEEL_LAB&&back){
-                page=WHEEL_BASIC;row=5;
+                page=WHEEL_BASIC;row=6;
             }else if(page==COAST&&row==13&&select){
                 entryTAA=draft.advanced[2];page=ADVANCED;row=0;
             }else if(page==ADVANCED&&row==4&&select){

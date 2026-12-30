@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 14 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 15 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -773,9 +773,12 @@ static void wt11Tests(void){
   assert(draft.trim[i-1]==-10&&!current.trim[i-1]);
   draft.trim[i-1]=0;
  }
- row=4;wtTuneControl(0,1,0);assert(page==WHEEL_GRAPH);
- wtTuneControl(1,0,0);assert(page==WHEEL_BASIC&&row==4);
- row=5;wtTuneControl(0,1,0);assert(page==WHEEL_LAB&&!row);
+ row=4;draft.wheel=1;draft.tyreFeel=0;wtTuneControl(0,0,1);assert(!draft.tyreFeel);
+ draft.wheel=0;for(int n=0;n<6;n++)wtTuneControl(0,0,1);assert(draft.tyreFeel==4);
+ for(int n=0;n<6;n++)wtTuneControl(0,0,-1);assert(!draft.tyreFeel);
+ row=5;wtTuneControl(0,1,0);assert(page==WHEEL_GRAPH);
+ wtTuneControl(1,0,0);assert(page==WHEEL_BASIC&&row==5);
+ row=6;wtTuneControl(0,1,0);assert(page==WHEEL_LAB&&!row);
  w->raceLimit=0;
  assert(wtRaceCap(w)==5);
  WheelFrame mix={.force=6,.vibration=7,.haptic={7,6,9,5,5},.race=1,.method=1,.car={.speed=160,.left=GROUND_KERB}};
@@ -788,6 +791,25 @@ static void wt11Tests(void){
  mix.trim[1]=-10;assert(!raceForces(&mix,now,.01f,NULL).spring);
  mix.trim[1]=0;mix.trim[2]=-10;WheelForces quiet=raceForces(&mix,now,.01f,NULL);
  assert(quiet.spring==corner.spring&&!quiet.sine&&corner.sine>0);
+ for(int dir=-1;dir<=1;dir+=2){
+  WheelFrame turn={.race=1,.force=6,.vibration=7,.haptic={7,6,9,5,5},.method=1,
+    .steering=dir*.09f,.car={.speed=155,.left=0x400,.right=0x400,.slide=dir*2.f}};
+  memset(&feel,0,sizeof feel);
+  WheelForces base=raceForces(&turn,now,.01f,NULL);
+  turn.trim[1]=5;turn.tyreFeel=2;WheelForces firm={0};
+  for(int j=0;j<100;j++)firm=raceForces(&turn,now+j*10,.01f,NULL);
+  assert(firm.tyre>.10f&&firm.spring>1.4f*base.spring&&firm.sine==base.sine);
+  WTControl opt={.method=WT_ENHANCED,.rotation=270};
+  WTFilter temp={0};
+  WTMix a=wtMix(&temp,300,opt,&base,turn.steering,now,now,0,.2f,0);
+  WTMix b=wtMix(&temp,300,opt,&firm,turn.steering,now,now,0,.2f,0);
+  WTMix c=wtMix(&temp,300,opt,&firm,turn.steering,now,now,0,.25f,0);
+  assert(b.torque*dir<a.torque*dir&&a.torque*dir<0&&a.wave==b.wave);
+  assert(fabsf(c.torque-1.25f*b.torque)<.00001f);
+  printf("WT15 T300 simulated 270 deg / steering %.2f / stock20 %.3f tuned20 %.3f tuned25 %.3f / road %.3f %.3f\n",turn.steering,a.torque,b.torque,c.torque,a.wave,b.wave);
+  turn.car.wall=1;assert(!raceForces(&turn,now+1100,.01f,NULL).tyre);
+  turn.car.wall=0;turn.steering=0;assert(wtBend(&turn)==1.f);
+ }
  WTFilter filter={0};WheelForces loud={.race=1,.constant=.9f,.sine=.7f,.period=30};
  for(int cap=0;cap<=100;cap+=5)for(int sw=0;sw<=1;sw++)for(int i=0;i<100;i++){
    WTMix r=wtMix(&filter,300,draft.output,&loud,0,now,now,0,.01f*cap,sw);
@@ -798,7 +820,7 @@ static void wt11Tests(void){
  assert(wtIdentify(0,0,"logitech G-923 wheel")==923&&!wtOutputModel(0,0,"logitech G-923 wheel"));
  assert(!wtIdentify(0,0,"Logitech G2900")&&!wtOutputModel(0x044f,0xff,"T300"));
  assert(!wtIdentify(0x346e,5,"MOZA R3 Button Box"));
- puts("PASS WT14 Basic, focus, mute, 100%, isolated channels, clipping and ID rules");
+ puts("PASS WT15 Basic, focus, mute, 100%, isolated channels, clipping and ID rules");
  page=WHEEL_TUNE;row=0;
  wtTuneControl(0,1,0);assert(page==WHEEL_GUIDE&&!guide.step&&!opened);
  wtTuneControl(0,1,0);assert(!guide.step);

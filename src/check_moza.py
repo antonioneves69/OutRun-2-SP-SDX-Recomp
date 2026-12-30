@@ -5,6 +5,10 @@ import os, shutil, subprocess, tempfile
 source = r"""
 /* Build as a stand-alone test with the launcher's SDL2 and Windows libraries.
    Use only SDL virtual joysticks. Never initialise the haptic subsystem. */
+static const char *testPaths[64];
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#define SDL_JoystickPathForIndex(i) ((unsigned)(i)<64?testPaths[i]:0)
 #include "games/or2/src/launcher.c"
 #include <assert.h>
 
@@ -70,6 +74,30 @@ static void calibrate(WTDraft *d,SDL_Joystick *w,SDL_Joystick *p){
  assert(wtPedal(&d->p,0,32767)==0&&wtPedal(&d->p,1,12000)==32767);
  assert(wtPedal(&d->p,1,-12000)>12000&&wtPedal(&d->p,1,-12000)<16000);
  assert(wtSteer(&d->p,-30000)==-32767&&wtSteer(&d->p,30000)==32767);
+}
+static void fanatecPair(void){
+ const char *name="Fanatec CSL DD";
+ int a=attachVID(0xeb7,0x20,name,1),b=attachVID(0xeb7,0x20,name,1);
+ assert(a==0&&b==1&&!wtCanForce(a)&&!wtCanForce(b));
+ testPaths[a]="\\\\?\\HID#VID_0EB7&PID_0020&Col02#6&12345678&1&0001#{1234}";
+ testPaths[b]="\\\\?\\HID#VID_0EB7&PID_0020&Col01#6&12345678&1&0000#{1234}";
+ assert(wtSibling(a,b)&&wtSibling(b,a)&&wtCanForce(b)&&wtCanForce(a));
+ assert(wtTwinMoved(0,0,-5000,0)&&!wtTwinMoved(5000,0,5000,0));
+ SDL_Joystick *js=SDL_JoystickOpen(b);assert(js&&wtOpened(js)==b);
+ char id[33];wtDeviceGuid(b,id);assert(wtMatch(a,id));
+ WTDraft slots[WT_SLOTS],d;wtProfiles(slots,&d,id,8,b);
+ calibrate(&d,js,NULL);wtCycleOutput(&d);assert(d.p.gain==5);
+ assert(wtInstall(id,&d.p)&&!wt.gain&&!wtChosenEntry(b));
+ assert(wtSaveEntry(id,b)&&wtLoadEntry(id)==1&&wtPrefer(a)==b);
+ assert(wtInstall(id,&d.p)&&wt.gain==5&&wtIndex(b)&&!wtIndex(a));
+ assert(wtChosenEntry(b)&&!wtChosenEntry(a));
+ testPaths[a]="\\\\?\\HID#VID_0EB7&PID_0020&Col02#6&87654321&1&0001#{1234}";
+ assert(!wtCanForce(b)&&!wtCanForce(a));
+ SDL_JoystickClose(js);assert(!SDL_JoystickDetachVirtual(b));assert(!wtChosenEntry(a));
+ assert(wtInstall(id,&d.p)&&!wt.gain);
+ char path[MAX_PATH];assert(wtEntryPath(path,id)&&!remove(path));
+ assert(!SDL_JoystickDetachVirtual(a));testPaths[a]=testPaths[b]=NULL;wtActive=wtEntry=0;
+ puts("PASS WT15 virtual Fanatec pair, saved path, missing wheel, duplicate bases");
 }
 static void simulate(int baseID,int pedalID){
  int pi=attach(pedalID,"MOZA CRP2 Pedals",0),wi=attach(baseID,"MOZA R12",1);
@@ -487,14 +515,14 @@ int main(void){
  assert(!remove(savedPath));
  assert(!SDL_JoystickDetachVirtual(other));assert(!SDL_JoystickDetachVirtual(hint));
  kd=wtFindGuid(kdGuid);assert(kd>=0&&wtFind()==kd);
- puts("PASS WT14 priority: calibrated KD3 over T300 over unverified name");
+ puts("PASS WT15 priority: calibrated KD3 over T300 over unverified name");
  int kdDup=attachVID(0x10f5,0x7130,"VelocityOne Race KD3 second",1);
  assert(!wtCanForce(kd)&&!wtCanForce(kdDup));
  assert(!SDL_JoystickDetachVirtual(kdDup));
  SDL_JoystickClose(kdStick);assert(!SDL_JoystickDetachVirtual(kd));
  puts("PASS virtual KD3: 10f5:7130, calibration, Off > 5%, duplicate lock");
  r3Grid();
- if(!SDL_NumJoysticks()){t300Tests();checkR3(127);checkR3(128);}
+ if(!SDL_NumJoysticks()){fanatecPair();t300Tests();checkR3(127);checkR3(128);}
  else puts("SKIP R3 and T300RS full launcher test with physical devices present");
  assert(wtCRPKind(0x346e,1,"MOZA CRP")==1);
  assert(wtCRPKind(0x346e,0x11,NULL)==2);

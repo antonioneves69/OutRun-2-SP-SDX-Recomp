@@ -2,9 +2,18 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
-## Wheel Test 14
+## Wheel Test 15
 
-**Update from Wheel Test 13 including R4.** Close the game and back up your installation. Extract the contents of **SDX-Wheel-14** next to your existing **Start.exe**. Keep **Local**. Run **Setup.cmd**, leave the dump field empty and choose **Upgrade** to rebuild the runtime. Check for **Wheel Test 14** in the first wheel identification line in **Local/runtime.log**. Keep standard and wheel editions separate.
+### One installation, one corner test
+
+1. Download **SDX-Portable-win64-0.8.0-rc5-wheel15.zip**. Skip the other files for driving. Keep your standard installation separate.
+2. **Fresh install (simplest)** — extract to a new folder. Open **SDX-Wheel-15 → Setup.cmd**, select your own extracted SDX 1.003 files and choose **Build & install**. **Upgrading instead?** Close the game and back up your wheel installation. Copy the contents of SDX-Wheel-15 beside your existing Start.exe. Keep Local. Run Setup.cmd, leave the game folder blank and choose Upgrade. Choose only one installation route.
+3. Secure the wheel, use low driver torque and keep the hardware stop within reach. Run **Start.exe**, press **W** and check steering and both pedals with game forces off. Follow calibration with Enter. On the preview screen use **F** to select **5%** startup force, then **Enter** to save. On Fanatec CSL DD check the steering bar, switch with **Tab** if needed, and save once even with an existing profile.
+4. Start Single Player. Check **Local/runtime.log** for **SDX Wheel Test 15** after launch. Under **Pause → Wheel FFB & drivers**, use **Drivers & feedback** for **Physics** and **Advanced** for **Enhanced** and wheel rotation. Match the angle in your driver (for example 270°). Apply settings before comparing runs.
+5. In **Basic**, select **Tyre feel → Medium**, leave the three mix sliders at 100% and choose **Apply settings**. Take a familiar corner. If steering feels light, try one step up in **Corner resistance** at the same Race strength and apply. This changes steering load without turning up the road vibration slider.
+6. **Optional comparison** — only with comfortable, predictable steering, keep the same mix and repeat that bend at the same speed with **Race strength** one step higher. Right opens the warning. Read it, wait at least a second, choose the second option and confirm with Enter or A. Left lowers the limit. Report both percentages, corner weight, return to centre and any lost detail. Stop for unexpected pull or oscillation. **F8 cuts game forces.** A high number is never a goal.
+
+**What changed** — Thanks to @antonioneves69 for [PR #18](https://github.com/davidptrssvea/OutRun-2-SP-SDX-Recomp/pull/18). Tyre feel can now load on ordinary road, the sand cue releases on return to asphalt, and the CSL DD wheel and peripheral entries can be distinguished. Pad rumble also uses the wall contact flag. Corner resistance above 100% engages earlier on shallow bends. Tyre feel is available on Basic as well as Advanced. Original uses arcade forces and bypasses Tyre feel.
 
 ### Wheel FFB / Basic
 
@@ -36,11 +45,11 @@ Press **W** in the launcher to calibrate. Start with game forces off. To enable 
 
 Choose **Racing → OutRun 2 → Start** to open the game menu, even while holding Shift. For setup, choose **Game Settings → Open game settings**. If the local installation needs attention, Start explains how to open settings. Outside the arcade, holding Shift while opening **Start.exe** still opens setup.
 
-**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-14/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
+**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-15/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
 
 ## Standalone FFB Lab
 
-**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel14.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
+**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel15.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
 
 ### First checks
 
@@ -104,7 +113,7 @@ The second binding, **Enter / A (View in race)**, confirms menu selections. Unas
 
 This experimental build includes the RC5 Fix 3 input monitor, calibration and offline setup. It adds a way to feel corner entry and the transition to a slide through the steering spring. It estimates grip from steering, speed and the car's slide angle. The arcade game does not supply individual tyre loads here.
 
-1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel14.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
+1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel15.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
 2. In **Pit stop → Wheel FFB & drivers → Drivers & feedback**, choose **Physics** or **Combined**. **Original** keeps the arcade board response. Open **Wheel FFB / Basic → Advanced → Tyre feel** and choose **Apply settings**.
 3. Drive the same bend with **Off** and **Medium** at similar speed. Keep the car, force limit, boost, centring strength and method the same. Compare how the wheel loads up when turning in, how the resistance changes as the car slides and how it settles when you straighten out.
 
@@ -200,7 +209,7 @@ Choose Single Player and leave **Wheel feedback** at **Physics**. Use **Test vib
 
 Drive a gentle bend and cross a road edge. Repeat with the next **FFB method** at the same game and driver limits. **Wheel tuning** remains independent. Base, Centre, Road and Both adjust the response in Physics and Combined. Auto picks Both for recognised G29/G920/G923/T300 IDs and Base otherwise. **Wheel feedback** selects the source. Original and Combined may need a restart to initialise the cabinet boards.
 
-Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 14. Keep private paths, full logs, game files and `Local` off GitHub.
+Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 15. Keep private paths, full logs, game files and `Local` off GitHub.
 
 Hardware comparisons are pending. With MinGW-w64 and SDL2 headers on Windows, run `python src/check_wheel.py` for the mock SDL and DirectInput tests. They exercise limits, direction, driver faults, focus loss and expiry without game files or a physical wheel.
 

@@ -1,4 +1,4 @@
-/* Wheel Test 14. Standalone bench for one verified X actuator.
+/* Wheel Test 15. Standalone bench for one verified X actuator.
    No game data, no settings file, no automatic motor tests. */
 #define COBJMACROS
 #define SDL_MAIN_HANDLED
@@ -63,7 +63,7 @@ static void saveReport(void){
   swprintf(base,80,L"FFB-report-%03d.txt",i);
   HANDLE f=CreateFileW(path,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
   if(f==INVALID_HANDLE_VALUE){if(GetLastError()==ERROR_FILE_EXISTS)continue;return;}
-  const char header[]="SDX Wheel Test 14 / FFB Lab / driver status is not a torque measurement\r\n";
+  const char header[]="SDX Wheel Test 15 / FFB Lab / driver status is not a torque measurement\r\n";
   DWORD w;int ok=WriteFile(f,header,sizeof header-1,&w,NULL)&&w==sizeof header-1&&
      WriteFile(f,history,(DWORD)used,&w,NULL)&&w==used&&FlushFileBuffers(f);
   CloseHandle(f);
@@ -286,7 +286,7 @@ static void paint(void){
  HDC screen=GetDC(hwnd),dc=CreateCompatibleDC(screen);
  HBITMAP buffer=CreateCompatibleBitmap(screen,840,602);HGDIOBJ old=SelectObject(dc,buffer);
  SetBkMode(dc,TRANSPARENT);bar(dc,0,0,840,602,ink);
- label(dc,small,34,14,ice,"O U T R U N   2   S P     /     S D X                                      W H E E L   T E S T   1 3");
+ label(dc,small,34,14,ice,"O U T R U N   2   S P     /     S D X                                      W H E E L   T E S T   1 5");
  label(dc,title,33,40,RGB(218,32,115),"Force feedback lab");
  label(dc,title,31,37,paper,"Force feedback lab");
  for(int k=0;k<8;k++)bar(dc,597+24*k,45-3*k,14,36+3*k,k<3?ice:k<6?gold:pink);
@@ -349,6 +349,10 @@ static int selftest(void){
  assert(!wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0020","01","6&172dec84&1&0000")));
  assert(!wtSameUsb("\\\\?\\HID#VID_0EB7&PID_0020#6&1&0&0000#{a}","\\\\?\\HID#VID_0EB7&PID_0020#6&1&0&0001#{a}"));
  assert(!wtSameUsb(NULL,NULL)&&!wtSameUsb("","")&&!wtSameUsb("XInput#0","XInput#1"));
+ assert(!wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0020","01","6&172dec84&1&0001")));
+ assert(!wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0020","02","6&172dec84&1&0007")));
+ assert(!wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0020","02","6&172dec84&1&0001") "x"));
+ assert(!wtSameUsb(HIDP("0004","01","6&172dec84&1&0000"),HIDP("0004","02","6&172dec84&1&0001")));
  #undef HIDP
  assert(safeId(0x10f5,0x7130,NULL)==WT_KD3&&!safeId(0x10f5,0x7077,"VelocityOne Race KD3"));
  assert(safeId(0xeb7,0x20,NULL)==WT_FANATEC&&!safeId(0xeb7,4,NULL)&&!safeId(0xeb7,0xe07,NULL)&&!safeId(0xeb7,0x183b,NULL));
@@ -376,7 +380,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prior,LPSTR args,int show){
  int preview=!strcmp(args,"--check-ui")||!strcmp(args,"--check-scan");
  SDL_SetMainReady();
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|(preview?0:SDL_INIT_JOYSTICK|(scanOnly?0:SDL_INIT_HAPTIC))))return 2;
- window=SDL_CreateWindow("OutRun 2 SP SDX  /  Wheel Test 14",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,840,602,preview?SDL_WINDOW_HIDDEN:SDL_WINDOW_SHOWN);
+ window=SDL_CreateWindow("OutRun 2 SP SDX  /  Wheel Test 15",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,840,602,preview?SDL_WINDOW_HIDDEN:SDL_WINDOW_SHOWN);
  SDL_SysWMinfo info;SDL_VERSION(&info.version);
  if(!window||!SDL_GetWindowWMInfo(window,&info))return 3;
  hwnd=info.info.win.window;

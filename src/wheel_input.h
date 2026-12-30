@@ -199,24 +199,27 @@ static int wtMatch(int ix,const char *s){
    \\?\HID#VID_x&PID_y&ColNN#<parent>&<index>#{guid}. Only treat two entries as
    one wheel if everything except the collection and index matches. Any other
    path format, and a second physical wheel, still counts as a duplicate. */
+/* Limit the exception to the reported CSL DD pair. Unknown formats,
+   two bases, repeated collections and non-HID controllers fail closed. */
 static int wtSameUsb(const char *a,const char *b){
- const char *s[2]={a,b},*inst[2];size_t head[2],parent[2];
- for(int i=0;i<2;i++){
-  if(!s[i]||SDL_strncasecmp(s[i],"\\\\?\\hid#",8))return 0;
-  const char *mid=strchr(s[i]+8,'#');if(!mid)return 0;
-  const char *col=SDL_strcasestr(s[i],"&col");if(!col||col>mid)return 0;
-  const char *end=strchr(mid+1,'#');if(!end)return 0;
-  const char *cut=end;while(cut>mid+1&&*cut!='&')cut--;
-  if(cut<=mid+1)return 0;
-  head[i]=col-s[i];inst[i]=mid+1;parent[i]=cut-inst[i];
- }
- return SDL_strcasecmp(a,b)&&head[0]==head[1]&&!SDL_strncasecmp(a,b,head[0])&&
-        parent[0]==parent[1]&&!SDL_strncasecmp(inst[0],inst[1],parent[0]);
+ const char *prefix="\\\\?\\hid#vid_0eb7&pid_0020&col";
+ size_t n=strlen(prefix);
+ if(!a||!b||SDL_strncasecmp(a,prefix,n)||SDL_strncasecmp(b,prefix,n))return 0;
+ if(!strncmp(a+n,"02#",3)){const char *swap=a;a=b;b=swap;}
+ if(strncmp(a+n,"01#",3)||strncmp(b+n,"02#",3))return 0;
+ const char *parent=a+n+3,*end=strchr(parent,'#');
+ if(!end||end-parent<10||strncmp(end-5,"&0000",5))return 0;
+ size_t len=end-parent-5;
+ if(strspn(parent,"0123456789abcdefABCDEF&")!=len+5||parent[0]=='&'||
+    parent[len-1]=='&'||!memchr(parent,'&',len))return 0;
+ const char *second=b+n+3;
+ return !SDL_strncasecmp(parent,second,len)&&!strncmp(second+len,"&0001#",6)&&
+        end[1]=='{'&&end[strlen(end)-1]=='}'&&!SDL_strcasecmp(end,second+len+5);
 }
-/* Another entry of the same physical wheel. */
 static int wtSibling(int ix,int j){
- if(ix==j||ix<0||j<0||SDL_JoystickGetDeviceVendor(ix)!=SDL_JoystickGetDeviceVendor(j)||
-    SDL_JoystickGetDeviceProduct(ix)!=SDL_JoystickGetDeviceProduct(j))return 0;
+ if(ix==j||ix<0||j<0||SDL_JoystickGetDeviceVendor(ix)!=0xeb7||
+    SDL_JoystickGetDeviceProduct(ix)!=0x20||SDL_JoystickGetDeviceVendor(j)!=0xeb7||
+    SDL_JoystickGetDeviceProduct(j)!=0x20)return 0;
  return wtSameUsb(SDL_JoystickPathForIndex(ix),SDL_JoystickPathForIndex(j));
 }
 static int wtHasSibling(int ix){
@@ -237,6 +240,13 @@ static int wtSpare(int ix){
  for(int j=0;j<SDL_NumJoysticks();j++)if(wtSibling(ix,j)&&wtCollection(j)==wtEntry)return 1;
  return 0;
 }
+/* Recheck on open and resume. A missing saved collection must not
+   silently redirect forces to the peripheral after a hotplug. */
+static int wtChosenEntry(int ix){
+ if(ix<0)return 0;
+ if(SDL_JoystickGetDeviceVendor(ix)!=0xeb7||SDL_JoystickGetDeviceProduct(ix)!=0x20)return 1;
+ return wtEntry?wtCollection(ix)==wtEntry:!wtHasSibling(ix);
+}
 static int wtPeripheral(int ix){
  return wtSpare(ix)||wtShifter(ix)||wtCRP(ix)||(wtActive&&(wtMatch(ix,wt.pedals)||wtMatch(ix,wt.shifter)||wtMatch(ix,wt.box)));
 }
@@ -247,7 +257,8 @@ static int wtForceCheck(int ix){
  int link=wtModel(ix)==WT_LINK,kd3=wtModel(ix)==WT_KD3;
  int r3=SDL_JoystickGetDeviceVendor(ix)==0x346e&&SDL_JoystickGetDeviceProduct(ix)==5;
  for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix&&!wtSibling(ix,j)){
-   if(wtMatch(j,guid)||(kd3&&SDL_JoystickGetDeviceVendor(j)==0x10f5&&SDL_JoystickGetDeviceProduct(j)==0x7130)||(link&&SDL_JoystickGetDeviceVendor(j)==0x16d0&&SDL_JoystickGetDeviceProduct(j)==0x0d66)||(r3&&SDL_JoystickGetDeviceVendor(j)==0x346e&&SDL_JoystickGetDeviceProduct(j)==5))
+   if(wtMatch(j,guid)||(SDL_JoystickGetDeviceVendor(ix)==0xeb7&&SDL_JoystickGetDeviceProduct(ix)==0x20&&
+      SDL_JoystickGetDeviceVendor(j)==0xeb7&&SDL_JoystickGetDeviceProduct(j)==0x20)||(kd3&&SDL_JoystickGetDeviceVendor(j)==0x10f5&&SDL_JoystickGetDeviceProduct(j)==0x7130)||(link&&SDL_JoystickGetDeviceVendor(j)==0x16d0&&SDL_JoystickGetDeviceProduct(j)==0x0d66)||(r3&&SDL_JoystickGetDeviceVendor(j)==0x346e&&SDL_JoystickGetDeviceProduct(j)==5))
     return WT_DUPLICATE;
  }
  return WT_FORCE_OK;
@@ -478,7 +489,7 @@ static int wtInstall(const char *g,const WTProfile *p){
  wtEntry=wtLoadEntry(g);
  if(!wtCanForce(selected))wt.gain=0;
  /* Several entries and none chosen yet: steer, but send no forces. */
- if(selected>=0&&wtHasSibling(selected)&&wtCollection(selected)!=wtEntry)wt.gain=0;
+ if(!wtChosenEntry(selected))wt.gain=0;
  if(wtModel(selected)==WT_LINK&&(wt.gain!=5||wt.steer!=0||wt.right<=wt.left))wt.gain=0;
  memcpy(wtGuid,g,33);wtActive=1;return 1;
 }

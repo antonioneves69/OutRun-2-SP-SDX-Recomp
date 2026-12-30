@@ -116,7 +116,7 @@ static int wtBindingAllowed(int slot){
  SDL_JoystickID id=SDL_JoystickInstanceID(js);
  if(id<0)return 0;
  for(int ix=0;ix<SDL_NumJoysticks();ix++)if(SDL_JoystickGetDeviceInstanceID(ix)==id){
-  return wtCanForce(ix)&&wtDeviceModel(ix,1)==wheels[slot].model;
+  return wtChosenEntry(ix)&&wtCanForce(ix)&&wtDeviceModel(ix,1)==wheels[slot].model;
  }
  return 0;
 }
@@ -153,7 +153,7 @@ static void wheelOpenAs(int slot,WTControl output){
  if(!wt.gain){fprintf(stderr,"[wheel] game FFB off, driver centring unchanged / %04x:%04x / %s\n",vid,pid,
     !wtCanForce(ix)?"ID blocked or no actuator":"check W > F in launcher");return;}
  w->requested=1;
- if(!w->model||!SDL_JoystickGetAttached(joy)){
+ if(!w->model||!wtChosenEntry(ix)||!wtCanForce(ix)||!SDL_JoystickGetAttached(joy)){
   fprintf(stderr,"[wheel] %04x:%04x unavailable or input only\n",vid,pid);return;
  }
  if(w->model==WT_LINK&&(method!=WT_DIRECT||wt.gain!=5||wt.steer!=0||wt.right<=wt.left)){
@@ -696,7 +696,16 @@ static float wtTrim(const WheelFrame *s,int i){
 }
 static float wtBend(const WheelFrame *s){
  float load=wtEase(.015f,.18f,fabsf(s->steering))*unit(s->car.speed/80.f);
- return wtTrim(s,0)*(1-load)+wtTrim(s,1)*load;
+ float bend=wtTrim(s,1);
+ /* Extra corner weight is opt-in. Blend in earlier on shallow bends
+    without raising road, impact, neutral or low-speed settings. */
+ if(bend>1.f&&s->race&&!s->car.wall&&!s->car.crash&&
+    !((s->car.left|s->car.right)&GROUND_OUT)){
+  float early=wtEase(.015f,.105f,fabsf(s->steering))*wtEase(40.f,100.f,s->car.speed);
+  float grip=1.f-wtEase(3.f,10.f,fabsf(s->car.slide));
+  return wtTrim(s,0)*(1-load)+load+(bend-1.f)*(load+grip*fmaxf(0,early-load));
+ }
+ return wtTrim(s,0)*(1-load)+bend*load;
 }
 static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const BoardFeel *board){
  const WheelCar *c=&s->car;float wheel=s->steering;

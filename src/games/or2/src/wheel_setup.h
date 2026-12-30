@@ -16,7 +16,7 @@ static void wtReport(int selected, SDL_Joystick *js){
  if(!f)return;
  SDL_version version;SDL_GetVersion(&version);
  int count=SDL_NumJoysticks();
- fprintf(f,"SDX Wheel Test 14 / SDL %u.%u.%u / devices=%d\n",
+ fprintf(f,"SDX Wheel Test 15 / SDL %u.%u.%u / devices=%d\n",
    version.major,version.minor,version.patch,count);
  for(int i=0;i<count;i++){
    fprintf(f,"Device %d VID=%04x PID=%04x model=%d gamepad=%d%s\n",i,
@@ -246,7 +246,7 @@ static void wtAdjust(WTDraft *d,int dir){
 }
 static void wtTuneDraw(HDC dc,WTDraft *d){
  WTProfile *p=&d->p;
- const wchar_t *names[]={L"Steering range",L"Steering dead zone",L"Pedal dead zone",L"Centring",L"Damping",L"Game FFB limit"};
+ const wchar_t *names[]={L"Steering range",L"Steering dead zone",L"Pedal dead zone",L"Centring",L"Damping",L"FFB at startup"};
  int v[]={p->range,p->steerDead,p->pedalDead,p->spring,p->damper,p->gain};
  wchar_t text[88];swprintf(text,88,L"%hs",wtPreset(d->model)->name);
  fit(dc,84,237,24,485,ICE,text);
@@ -417,7 +417,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
  const wchar_t *hint[]={L"Cycle each pedal once, then release both.",L"Hold the left limit you want to use.",L"Hold the right limit you want to use.",L"Straighten up and hold full throttle.",L"Release the gas and hold full brake.",L"Try the wheel and both pedals."};
 
  wchar_t s[128];sunset_drive(dc);
- label(dc,78,40,19,0,ICE,L"S D X     /     W H E E L     T E S T     1 3");
+ label(dc,78,40,19,0,ICE,L"S D X     /     W H E E L     T E S T     1 5");
  label(dc,80,74,55,1,PINK,L"Wheel setup");label(dc,76,69,55,1,WHITE,L"Wheel setup");
  if(!deviceName){
    label(dc,78,189,34,1,GOLD,L"No preset detected");
@@ -475,7 +475,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
      stage==4&&(d->crp||d->model==WT_R12)?L"Release gas. Hold your usual full braking pressure.":hint[stage]);
    if(stage==5){
     fit(dc,86,377,21,490,GOLD,L"B   Bind buttons and paddles     M   Preset");
-    if(p->gain)swprintf(s,128,L"P   Player %d      F   FFB limit %d%%      T   Tune",p->seat+1,p->gain);
+    if(p->gain)swprintf(s,128,L"P   Player %d      F   Start FFB %d%%      T   Tune",p->seat+1,p->gain);
     else if(d->noForce)swprintf(s,128,L"P   Player %d      FFB unavailable      T   Tune",p->seat+1);
     else swprintf(s,128,L"P   Player %d      F   Game FFB off     T   Tune",p->seat+1);
     label(dc,86,412,19,0,ICE,s);
@@ -485,7 +485,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
     fit(dc,86,483,18,492,WHITE,s);
     fit(dc,86,518,17,492,WHITE,d->noForce?wtBlocked(d):
        d->model==WT_LINK?L"Link: Direct Drive only. F toggles 5%. Safe mode.":
-       p->gain?L"F8 cuts forces. Adjust FFB boost in Pause.":L"Press F for 5% game FFB. Enter saves.");
+       p->gain?L"Pause > Race strength for more. F8 stops FFB.":L"Press F for 5% game FFB. Enter saves.");
    }else{
     label(dc,86,392,20,0,WHITE,L"Hold the position and press Enter.");
     label(dc,86,430,19,0,ICE,L"J    Pedal source        I    Import setup");
