@@ -5,7 +5,7 @@ import hashlib, os, re, shutil, subprocess, tempfile, zipfile
 root = Path(__file__).resolve().parent
 listing = root / 'release.lock'
 dist = root / 'dist'
-version = '0.8.0-rc5-wheel12'
+version = '0.8.0-rc5-wheel13'
 def require(ok, message):
     if not ok:
         raise SystemExit(message)
@@ -51,11 +51,11 @@ def write(kind, files):
     target = dist/(name+'.zip')
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for path,data in sorted(files.items()):
-            z.writestr('SDX-Wheel-Test-12/'+path,data)
+            z.writestr('SDX-Wheel-Test-13/'+path,data)
     with zipfile.ZipFile(target) as z:
         require(z.testzip() is None and len(z.infolist())==len(files),'ZIP failed')
         for path,data in files.items():
-            require(z.read('SDX-Wheel-Test-12/'+path)==data,'Member verification failed')
+            require(z.read('SDX-Wheel-Test-13/'+path)==data,'Member verification failed')
     print(target.name,len(files),'entries',target.stat().st_size,'bytes')
     return digest(target.read_bytes())+'  '+target.name+'\n'
 
@@ -79,10 +79,10 @@ if __name__=='__main__':
                '-I',gcc.parent.parent/'include','src/ffb_lab.c','-o',lab,'-lSDL2','-lm','-lkernel32','-luser32',
                '-lgdi32','-lwinmm','-limm32','-lole32','-loleaut32','-lversion','-luuid','-ladvapi32',
                '-lsetupapi','-lshell32','-ldinput8','-ldxguid'],cwd=tree,env=env,check=True)
-        for mode in ('--self-test','--check-ui'):
+        for mode in ('--self-test','--check-ui','--check-scan'):
             subprocess.run([lab,mode],cwd=tree,env=env,check=True,timeout=60)
         files['FFB-Lab.exe']=lab.read_bytes()
-    sums+=write('FFB-Lab-win64',{n:files[n] for n in ('FFB-Lab.exe','FFB-LAB.txt','SDL2-LICENSE.txt','THIRD-PARTY.txt','NOTICE.md')})
+    sums+=write('FFB-Lab-win64',{n:files[n] for n in ('FFB-Lab.exe','Scan-Inputs.cmd','FFB-LAB.txt','SDL2-LICENSE.txt','THIRD-PARTY.txt','NOTICE.md')})
     with tempfile.TemporaryDirectory() as d:
         tree=Path(d)
         # Rebuild from the approved text in an empty location. Do not copy

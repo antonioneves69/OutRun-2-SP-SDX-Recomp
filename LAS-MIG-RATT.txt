@@ -1,5 +1,5 @@
-OUTRUN 2 SP SDX     /     RATTEST 12
-Windows x64, experimentell version baserad på Wheel Test 11.
+OUTRUN 2 SP SDX     /     RATTEST 13
+Windows x64, experimentell version baserad på Wheel Test 12.1.
 
 KOM IGÅNG
 • Packa upp i en ny skrivbar mapp. Håll testet separat från RC4.
@@ -11,7 +11,16 @@ KOM IGÅNG
 • Håll Shift vid start för att välja skärm och grafik. Testversionen
   börjar i 1080p och 60 Hz. Guidens XInput-rutor gäller handkontroller.
 
-NYTT I RATTEST 12
+NYTT I RATTEST 13
+- Starta Scan-Inputs.cmd utan motortest. Välj ratt med Tab, vrid den
+  lite och prova pedalerna var för sig. S sparar en lokal rapport.
+- KD3 och MOZA R3 använder Enhanced om ingen metod redan sparats.
+  Använd låg styrka och ha nödstoppet till hands.
+- Separat knappanel efter kalibrering. X byter enhet och rensar
+  panelens bindningar i utkastet. V binder panelen. B binder ratten.
+  Esc avslutar knappvalet och Enter i förhandsvisningen sparar.
+- Simucube Link kräver verifierad X-axel och Direct Drive. Använd
+  Safe mode. Endast metod 3 vid 2 % i labbet. Spelet tillåter 0 eller 5 %.
 • FFB-Lab.exe kan köras helt separat utan spelfiler. Stäng spelet först.
   Välj låg styrka i drivrutinen och börja med verktygets gräns på 2 %.
   Följ anvisningarna för mittläge, vänster, höger och mittläge.
@@ -20,8 +29,9 @@ NYTT I RATTEST 12
   kort test. Släpp för att avbryta. F8 spärrar fortsatt kraft i sessionen.
   Avbryt omedelbart om ratten drar från mitten eller rör sig oväntat.
   Y eller N anger om du kände något. S sparar en rapport bredvid programmet.
-• Spelet ansluter ratten på nytt vid loppstart och när du återgår från
-  paus. Drivrutinens status före och efter visas i runtime.log.
+• Spelet stoppar krafterna vid paus och behåller anslutningen till samma
+  verifierade ratt vid start, omstart och återgång med oförändrad metod.
+  Kontrollera att runtime.log visar "binding retained" efter varje paus.
 • Thrustmaster T300, T248, T150, TMX och MOZA R3 använder nu X-riktning
   i identifierade USB-lägen med en enda kraftaxel.
 • På startlinjen dämpas publiken med cirka 18 dB och vägunderlaget
@@ -102,7 +112,7 @@ TIDIGARE FÖRBÄTTRINGAR
 
 INSTÄLLNINGAR
 • W öppnar inställningarna. Tab växlar USB-enhet om ratten saknas.
-  Universalprofilen har ingen FFB. KD3 känns igen via produktnamnet.
+  Universalprofilen har ingen FFB. KD3 kräver USB-ID 10f5:7130 för kraft.
 • J väljer pedaler i rattbasen eller en separat USB-enhet och startar
   om kalibreringen. K i förhandsvisningen väljer USB-växelspak.
   Tryck S och lär in uppväxling, neutralläge och nedväxling.

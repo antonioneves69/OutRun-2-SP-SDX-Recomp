@@ -35,3 +35,7 @@ The optional local sprite loader recognises a subset of filenames from [Sonic-TV
 ## Wheel Test 12
 
 FFB-Lab.exe links SDL 2.32.10 statically. See [the SDL license](SDL2-LICENSE.txt). The SDL2 game runtime is still obtained separately during installation. The lab uses the project wheel identification and DirectInput code. It does not contain the game, its physics, the cabinet simulation or any content from other games. Existing force feedback notices continue to apply to the runtime changes.
+
+## Wheel Test 13
+
+Existing force feedback notices continue to apply. USB identification references include the [KD3 Linux driver patch](https://lkml.iu.edu/2612.1/09266.html), the [Simucube Link documentation](https://docs.simucube.com/Developers/Simucube%20Link.html) and the [Link Hub hardware reference](https://docs.librecorsa.org/porting/wheel-hardware/). Support is experimental and unaffiliated with the manufacturers.

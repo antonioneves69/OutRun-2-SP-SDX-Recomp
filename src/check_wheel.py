@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 12 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 13 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -79,7 +79,23 @@ c += cut(config, "enum { OR_TEST", "enum {HOME")
 c += cut(config, "static const ORSettings defaults", "static void coastPreset")
 c += cut(wheel, "enum {W_CONSTANT", "static int wtForeground")
 c += cut(wheel, "static int wtPower(", "static void wheelClose")
-c += cut(wheel, "static int wheelUseX(", "static void wheelOpenAs(")
+c += cut(wheel, "static int wheelUseX(", "static int wtBindingAllowed(")
+c += r"""
+static int openCalls,polls,retryFault,wrongDevice;
+static int wtBindingAllowed(int slot){return !wrongDevice;}
+static SDL_Haptic *attempt(void){
+ openCalls++;
+ if(openCalls==1||retryFault==1)return NULL;
+ return (SDL_Haptic*)(void*)wheels;
+}
+#define SDL_HapticOpenFromJoystick(j) attempt()
+#define SDL_JoystickUpdate() do{polls++;if(retryFault==5)cutKey=1;}while(0)
+#define SDL_JoystickGetAttached(j) (retryFault!=2)
+#define SDL_JoystickInstanceID(j) 42
+#define SDL_JoystickGetDeviceInstanceID(ix) (retryFault==3?43:42)
+#define wtCanForce(ix) (retryFault!=4)
+"""
+c += cut(wheel, "static SDL_Haptic *wtOpenSDL(", "static void wheelOpenAs(")
 c += cut(wheel, "static void wtHalt(Wheel *w){", "static WheelForces menuForces(")
 c += r"""
 static Wheel *reset(int model,int gain,int live){
@@ -334,22 +350,51 @@ static void roadTests(void){
   }
   assert(moved&&roadOpening(&moved,1,0)==100);
  }
- puts("PASS WT12: stationary countdown, surface fade, mid-race stop and four starts");
+ puts("PASS WT13: stationary countdown, surface fade, mid-race stop and four starts");
 }
 static void transitionTests(void){
  current=draft=defaults;current.output.method=1;connected=1;split_id=1;opened=0;
- Wheel *w=reset(300,5,1);g_pad[0]=(SDL_GameController*)(void*)w;
+ Wheel *w=reset(923,5,1);g_pad[0]=(SDL_GameController*)(void*)w;
+ w->control=current.output;
+ SDL_Haptic *first=w->dev;
+ SDL_HapticEffect next=w->sent[0];next.constant.level=400;
+ wheelSet(w,0,&next,1);assert(w->on[0]&&runs[0]==1);
  wtRaceBoundary(0,0,1);assert(!opened);
  wtRaceBoundary(1,0,0);assert(!opened);
- wtRaceBoundary(1,0,1);assert(opened==1&&!wheelLive.value&&wheelReady(0));
+ wtRaceBoundary(1,0,1);assert(!opened&&!wheelLive.value&&wheelReady(0));
+ assert(!w->on[0]&&!w->logged[0]&&stops==1&&w->driver==-1);
  for(int i=0;i<200;i++){now+=10;wtRaceBoundary(1,0,1);}
- assert(opened==1&&!wtBoundary.watch);
- wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(opened==2);
- wtRaceBoundary(1,1,1);wtRaceBoundary(1,0,1);assert(opened==3);
- wtBoundary.resume=1;cutKey=1;wtRaceBoundary(1,0,1);assert(opened==3&&wheelCut.value);
- cutKey=0;wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(opened==3);
- reset(300,0,0);wtBoundary.resume=1;wtRaceBoundary(1,0,0);assert(opened==3);
- reset(300,5,0);connected=0;wtRaceBoundary(1,0,1);assert(opened==3);
+ assert(!opened&&!wtBoundary.watch);
+ for(int i=0;i<100;i++){
+  wheelLive.value=1;wheelSet(w,0,&next,1);
+  assert(w->on[0]&&runs[0]==i+2&&w->driver==1);
+  wheelStop();assert(!w->on[0]&&!status[0]);
+  wtBoundary.resume=1;wtRaceBoundary(1,0,1);
+  assert(!opened&&w->dev==first&&!wheelLive.value&&!w->logged[0]);
+ }
+ wtRaceBoundary(1,1,1);wtRaceBoundary(1,0,1);assert(!opened&&w->dev==first);
+ wrongDevice=1;wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(!opened&&!wheelReady(0));wrongDevice=0;
+ wheelClose(0);wtBoundary.resume=1;wtRaceBoundary(1,0,0);assert(!opened);
+ wtRaceBoundary(1,0,1);assert(opened==1&&wheelReady(0));
+ current.output.method=0;wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(opened==2&&w->control.method==0);
+ wheelClose(0);wtBoundary.resume=1;cutKey=1;wtRaceBoundary(1,0,1);assert(opened==2&&wheelCut.value);
+ cutKey=0;wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(opened==2);
+ reset(300,0,0);wheelClose(0);wtBoundary.resume=1;wtRaceBoundary(1,0,0);assert(opened==2);
+ reset(300,5,0);wheelClose(0);connected=0;wtRaceBoundary(1,0,1);assert(opened==2);
+ connected=1;split_id=2;wtBoundary.resume=1;wtRaceBoundary(1,0,1);assert(opened==2);split_id=1;
+ w=reset(923,5,1);w->on[0]=1;failStop=1;
+ wtBoundary.resume=1;wtRaceBoundary(1,0,1);
+ assert(wheelCut.value&&w->pending&&opened==2&&!wheelLive.value);
+ reset(923,5,0);
+ for(retryFault=0;retryFault<=5;retryFault++){
+  polls=openCalls=0;
+  SDL_Haptic *d=wtOpenSDL((SDL_Joystick*)(void*)w,0);
+  assert(!!d==(retryFault==0)&&polls==1&&openCalls==(retryFault<2?2:1));
+ }
+ assert(wheelCut.value);
+ retryFault=polls=openCalls=cutKey=0;
+ assert(!wtOpenSDL((SDL_Joystick*)(void*)w,0)&&!polls&&openCalls==1);
+ puts("PASS G923: 100 resumes, zero reopens, fresh effect starts, failed stop, one bounded SDL retry and safety gates");
  for(int pid=0xb66d;pid<=0xb66f;pid++){
   assert(wheelUseX(0x044f,pid,1)&&!wheelUseX(0x044f,pid,0)&&!wheelUseX(0x044f,pid,2));
  }
@@ -359,9 +404,36 @@ static void transitionTests(void){
  wheelSet(w,0,&e,1);dropOnUpdate=1;now+=10;e.constant.level++;
  wheelSet(w,0,&e,1);assert(w->idle[0]==1&&w->recovered[0]==1&&runs[0]==2);
  dropOnUpdate=split_id=opened=0;wheelStop();
- puts("PASS WT12: race entry, delayed focus, pause, restart, seat, cutoff, disconnect, T300 X and dropped effect recovery");
+ puts("PASS WT13: race entry, delayed focus, pause, restart, seat, cutoff, disconnect, T300 X and dropped effect recovery");
+}
+static void retentionTests(void){
+ int models[]={WT_RS50,WT_R3,923};
+ for(int m=0;m<3;m++)for(int method=0;method<2;method++){
+  opened=0;connected=1;split_id=0;
+  current=draft=defaults;current.output.method=draft.output.method=method;
+  Wheel *w=reset(models[m],m?5:20,1);w->control=current.output;
+  g_pad[0]=(SDL_GameController*)(void*)w;
+  wtBoundary=(WTBoundary){0};
+  for(int n=0;n<6;n++){
+   int kind=method?W_CONSTANT:W_SPRING;
+   SDL_HapticEffect effect=w->sent[kind];
+   if(method)effect.constant.level=400;else effect.condition.right_coeff[0]=400;
+   wheelLive.value=1;wheelSet(w,kind,&effect,1);
+   assert(w->on[kind]&&status[kind]&&runs[kind]==n+1);
+   if(n==5)wtRaceBoundary(1,1,1);
+   else if(n)wtBoundary.resume=1;
+   wtRaceBoundary(1,0,1);
+   assert(!opened&&wheelReady(0)&&!w->on[kind]&&!status[kind]&&!wheelLive.value);
+  }
+  simulatedSteer=2500;
+  wtCompareBegin();wtCompareRun(0,1);wtCompareEnd();
+  assert(!opened&&wheelReady(0)&&!w->testing);
+ }
+ g_pad[0]=NULL;simulatedSteer=0;
+ puts("PASS WT13: RS50, G923 and R3 Classic / Enhanced, race start, four pauses, restart and same-method preview without reopening");
 }
 static void comparisonTests(void){
+ retentionTests();
  opened=0;
  Wheel *w=reset(300,5,0);
  current=draft=defaults;current.output.method=0;draft.output.method=1;
@@ -403,6 +475,13 @@ static void kerbTests(void){
 }
 static void centringTests(void){
  assert(wtNewMethod(300)==1&&wtNewMethod(923)==1&&wtNewMethod(WT_RS50)==1);
+ assert(wtNewMethod(WT_KD3)==WT_ENHANCED&&wheelUseX(0x10f5,0x7130,1)&&!wheelUseX(0x10f5,0x7130,2));
+ assert(wtOutputModel(0x10f5,0x7130,NULL)==WT_KD3&&!wtOutputModel(0x10f5,0x7077,"VelocityOne Race KD3"));
+ assert(!wtOutputModel(0x10f5,0x7130,"KD3 Pedals"));
+ assert(wtNewMethod(WT_R3)==WT_ENHANCED&&wtNewMethod(WT_LINK)==WT_DIRECT);
+ assert(!wtLinkEligible(WT_LINK,8,0)&&!wtLinkEligible(WT_LINK,8,-1)&&!wtLinkEligible(WT_LINK,0,1));
+ assert(!wtLinkEligible(0,8,1)&&wtLinkEligible(WT_LINK,8,1));
+ assert(!wtOutputModel(0x16d0,0x0d66,"Simucube Link")&&!wtIdentify(0x16d0,0x0d66,"Simucube pedals"));
  assert(!wtNewMethod(WT_GENERIC)&&!wtNewMethod(WT_R12));
  for(int i=0;i<2;i++){
   int model=i?300:923;reset(model,5,1);

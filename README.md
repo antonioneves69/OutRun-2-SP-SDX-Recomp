@@ -2,15 +2,31 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
-## Wheel Test 12
+## Wheel Test 13
 
-**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel12.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
+**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel13.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
 
-### Six changes for this test
+### First checks
 
-1. **Race start** stops previous commands, releases the old effects and opens the calibrated wheel again on entry to a race or restart. The first valid frame ramps up from zero. A cutoff stays latched.
+- **Scan-Inputs.cmd** starts the lab in input-only mode. Tab selects a device, including an unknown USB controller. Move one control at a time, then press S for an input report. This mode does not start the haptic subsystem or send forces. No automatic uploads.
+- **Turtle Beach KD3** uses the [native USB ID 10f5:7130](https://lkml.iu.edu/2612.1/09266.html). A matching product name alone allows calibration only. Check the ID in Windows before any motor test. Follow [Turtle Beach setup](https://support.turtlebeach.com/s/article/velocityone-race-kd3-setup-firmware-update?co=en_US&language=en_US) and keep K: DRIVE STOP accessible.
+- **MOZA R3** starts on Enhanced if no method has been saved. Keep the same low limit for comparison. Check centring in a gentle bend separately from road vibration. If the driver reports playback but the rim feels loose, close the game and use the lab at 2% to compare the spring on methods 2, 1 and 3. Report the feeling for each method separately.
+- **Simucube 3 via Link** is experimental. Use W then Tab to select the steering device. A Link hub (16d0:0d66) can carry accessories. Its ID alone cannot enable forces. Output requires an unambiguous haptic device, calibrated X steering and one verified DirectInput X actuator. Use [Safe mode](https://docs.simucube.com/Simucube3/Software/Setup.html) and low torque. The lab permits method 3 at 2% only. The game permits Direct Drive only, Off or 5%. If unavailable, share the scan and stop there.
+- **Separate button box**. After calibrating, X cycles USB devices and Off, clearing the box bindings in the draft. V binds the selected box. B still binds the wheel. Both can run the same nine actions. Use arrows to choose an action, Enter to clear it and Esc to finish binding. Press Enter in the preview to save. The box is local to the profile and excluded from shared files. It does not occupy a second player slot. Profiles with a box use format 7. Keep a separate copy for older builds.
+
+These changes were tested with simulated devices. Physical feedback still needs confirmation. Keep hardware stops within reach. F8 stops game commands only.
+
+### G923 and RS50 pause and resume test
+
+This build addresses [alternating steering resistance after pause](https://github.com/davidptrssvea/OutRun-2-SP-SDX-Recomp/issues/5#issuecomment-8199884845). Use the portable game kit for this test. The standalone lab cannot exercise race transitions.
+
+Keep driver strength low. With the wheel calibrated, use Enhanced, Physics, the same driver rotation and the 5% game limit. On the same stretch of road, pause and resume four times without changing settings. Check for consistent centring and road feel after each resume. Stop for unexpected motion and use F8 to cut game forces. Share only the wheel lines and what you felt.
+
+### How it works
+
+1. **Race start** stops previous commands but retains the verified connection when the same wheel and method are in use. The first valid frame ramps up from zero. A cutoff stays latched.
 2. **Compare force methods** on the same wheel without game files. Select **2** for SDL Cartesian X, **1** for SDL steering or **3** for native DirectInput. Use the same pulse or spring, rim position and limit. Press **Y** or **N** after each test and **S** to save your report.
-3. **Menu recovery** renews the binding on return to a race. Check the entry, fresh binding and 1500 ms lines in the wheel log. The driver can report playback even if you feel nothing.
+3. **Menu recovery** keeps the wheel open during pause. Check for **binding retained** and the **first 1500 ms** status line. If a new SDL connection is needed and the first attempt fails, one input poll and a single retry are allowed on the same verified device. F8 and failed stops block output. The driver can report playback even if you feel nothing.
 4. **FFB Lab** is a standalone x64 executable with static SDL2. It requires a recognised USB ID, distinct device and verified X movement. The game still uses the normal launcher calibration. The lab starts at 2% and never runs a test automatically.
 5. **Wheel direction** uses an explicit X vector on recognised Thrustmaster T300, T248, T150 and TMX USB modes and MOZA R3 (346e:0005) with a single force axis. The R12 profile is unchanged. For comparison see [Driveclub notes on the MOZA R3](https://github.com/OverkillLabs3/driveclub-recomp/blob/main/src/runtime_logiwheel.inc). The game logs any fallback to the steering selector. The lab keeps both methods separate.
 6. **Countdown audio** lowers the crowd by about 18 dB and holds both road channels at zero on the stationary grid. They fade back in as the car rolls. Later stops retain normal levels. Please report any remaining noise at the number 2, especially with the accelerator released.
@@ -38,7 +54,7 @@ Classic retains driver effects. The wizard, steering curves, adaptive minimum, d
 
 ## MOZA R3 input test
 
-Wheel Test 12 recognises the combined R3 layout reported in [#15](https://github.com/davidptrssvea/OutRun-2-SP-SDX-Recomp/issues/15#issuecomment-8195910994) even when the product name triggers the accessory filter. Check for **resolved model 3** and **MOZA R3** in the scan report. The fallback requires USB 346e:0005, 8 axes, 128 buttons, 1 hat and a matching device signature or combined wheel and pedal name. Duplicate bases block output. Physical R3 feedback is unconfirmed.
+Wheel Test 13 recognises the combined R3 layout reported in [#15](https://github.com/davidptrssvea/OutRun-2-SP-SDX-Recomp/issues/15#issuecomment-8195910994) even when the product name triggers the accessory filter. Check for **resolved model 3** and **MOZA R3** in the scan report. The fallback requires USB 346e:0005, 8 axes, 128 buttons, 1 hat and a matching device signature or combined wheel and pedal name. Duplicate bases block output. Physical R3 feedback is unconfirmed.
 
 The second binding, **Enter / A (View in race)**, confirms menu selections. Unassigned POV 1 up/down now navigate the launcher, pause and arcade menus even when paddles are mapped to both shifts. Explicit POV bindings take priority. Your existing bindings are kept.
 
@@ -52,7 +68,7 @@ The second binding, **Enter / A (View in race)**, confirms menu selections. Unas
 
 This experimental build includes the RC5 Fix 3 input monitor, calibration and offline setup. It adds a way to feel corner entry and the transition to a slide through the steering spring. It estimates grip from steering, speed and the car's slide angle. The arcade game does not supply individual tyre loads here.
 
-1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel12.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
+1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel13.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
 2. In **Pit stop → Drivers & feedback**, choose **Physics** or **Combined**. **Original** keeps the arcade board response. Open **FFB method & setup → Tyre feel** and choose **Apply settings**.
 3. Drive the same bend with **Off** and **Medium** at similar speed. Keep the car, force limit, boost, centring strength and method the same. Compare how the wheel loads up when turning in, how the resistance changes as the car slides and how it settles when you straighten out.
 
@@ -91,9 +107,9 @@ This kit opens at the live input preview for a fresh Thrustmaster T300RS setup m
 
 ## Compare wheel feedback from the pause menu
 
-The following setup steps also apply to Wheel Test 12. Start with **Start.exe**, supply your own game files, then press **W** in the launcher. Centre the wheel, calibrate the axes and check the pedal meters with forces off. Press **F** to cycle Off, 5%, 10% and 20%. Save with **Enter**. Keep the driver at a low setting and begin at **5%** in the game. **F8** cuts game output for the session. Stop immediately if the wheel pulls away from centre.
+The following setup steps also apply to Wheel Test 13. Start with **Start.exe**, supply your own game files, then press **W** in the launcher. Centre the wheel, calibrate the axes and check the pedal meters with forces off. Press **F** to cycle Off, 5%, 10% and 20%. Save with **Enter**. Keep the driver at a low setting and begin at **5%** in the game. **F8** cuts game output for the session. Stop immediately if the wheel pulls away from centre.
 
-Open **Pause → Drivers & feedback → FFB method & setup**. Select a method and **Apply settings**. Back cancels edits on this page. With no saved method, recognised Logitech and Thrustmaster profiles start on **Enhanced**. Other profiles start on Classic. A saved method, including Classic, takes priority across the installation. Choosing a method leaves the launcher force limit unchanged.
+Open **Pause → Drivers & feedback → FFB method & setup**. Select a method and **Apply settings**. Back cancels edits on this page. With no saved method, recognised Logitech, Thrustmaster, R3 and KD3 profiles start on **Enhanced**. Simucube Link starts on Direct Drive. Other profiles start on Classic. A saved method, including Classic, takes priority across the installation. Choosing a method leaves the launcher force limit unchanged.
 
 ### Comparing methods
 
@@ -109,7 +125,7 @@ Open **Pause → Drivers & feedback → FFB method & setup**. Select a method an
 | Enhanced | A software spring and velocity-sensitive damping through SDL constant force. Vibration uses a sine effect when available and mixes into the constant effect otherwise. Try this first if the old spring felt weak. |
 | Direct Drive | A single signed force signal including road vibration, sent through Windows DirectInput. This method can also work on gear or belt wheels. |
 
-Direct Drive requires a recognised USB ID, unambiguous device selection, calibrated X steering, one X actuator, foreground exclusive access and a finite constant effect. The app checks steering against SDL. If the driver cannot meet the requirements, check **Local/runtime.log** and select Enhanced or Classic. A fault that cuts output requires a restart. No vendor-specific TrueForce or SDK effects are used.
+Direct Drive requires a recognised USB ID, unambiguous device selection, calibrated X steering, one X actuator, foreground exclusive access and a finite constant effect. The app checks steering against SDL. If the driver cannot meet the requirements, check **Local/runtime.log**. Other than on Simucube Link, you can compare Enhanced or Classic. A fault that cuts output requires a restart. No vendor-specific TrueForce or SDK effects are used.
 
 ### MOZA R12 and Logitech RS50
 
@@ -148,7 +164,7 @@ Choose Single Player and leave **Wheel feedback** at **Physics**. Use **Test vib
 
 Drive a gentle bend and cross a road edge. Repeat with the next **FFB method** at the same game and driver limits. **Wheel tuning** remains independent. Base, Centre, Road and Both adjust the response in Physics and Combined. Auto picks Both for recognised G29/G920/G923/T300 IDs and Base otherwise. **Wheel feedback** selects the source. Original and Combined may need a restart to initialise the cabinet boards.
 
-Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 12. Keep private paths, full logs, game files and `Local` off GitHub.
+Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 13. Keep private paths, full logs, game files and `Local` off GitHub.
 
 Hardware comparisons are pending. With MinGW-w64 and SDL2 headers on Windows, run `python src/check_wheel.py` for the mock SDL and DirectInput tests. They exercise limits, direction, driver faults, focus loss and expiry without game files or a physical wheel.
 
@@ -191,7 +207,7 @@ For an H-pattern shifter such as a TH8A on USB, open the preview, press **K** un
 | Thrustmaster | T150, TMX, T248, T300RS / GT |
 | MOZA | R3, R5, R9, R12 and CRP2 pedals (experimental) |
 | Fanatec | CSL DD and GT DD Pro share the DD preset |
-| Turtle Beach | VelocityOne Race KD3 by Windows product name |
+| Turtle Beach | VelocityOne Race KD3 (10f5:7130, experimental) |
 | Universal | Tab cycles devices, including unrecognised wheels. Steering, buttons and pedals only. |
 
 Use one wheel at a time. Presets start with forces off. These are starting values for tuning, not manufacturer calibrations. Driver mode and firmware can change the name and ID. Check input in joy.cpl first. For a KD3 use the [PC setup instructions](https://support.turtlebeach.com/s/article/velocityone-race-kd3-setup-firmware-update?co=en_US&language=en_US). If your device is missing, press **W**, then **Tab** to pick it manually. Tab discards unsaved edits when changing devices. Avoid selecting an ordinary gamepad as a wheel.

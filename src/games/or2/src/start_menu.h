@@ -271,6 +271,8 @@ static void scan(void){
  for(int i=0;i<SDL_NumJoysticks()&&pads<8;i++)if(!wtPeripheral(i)&&SDL_IsGameController(i)){
    SDL_GameController *p=SDL_GameControllerOpen(i);if(p)device[pads++]=p;
  }
+ wtBoxClose();
+ for(int i=0;i<pads;i++)if(wtPad(device[i])){wtBoxRefresh(device[i]);break;}
  if(!custom)keyboard=pads<2;
  bad=0;
 }
@@ -363,6 +365,10 @@ static int menu(void){
  void *pixels=NULL;HBITMAP bmp=CreateDIBSection(d,&bi,DIB_RGB_COLORS,&pixels,NULL,0);
  if(!pixels||!tex)return -2;
  HBITMAP old=SelectObject(d,bmp);SetMapMode(d,MM_ANISOTROPIC);SetWindowExtEx(d,1,1,NULL);SetViewportExtEx(d,3,3,NULL);SetBkMode(d,TRANSPARENT);
+ for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
+   if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
+   break;
+ }
  wtActive=0;SetEnvironmentVariableA("OR2_WHEEL_GUID",NULL);
  int wheelIndex=wtFind(),autoSetup=0;
  if(wheelIndex>=0&&!probe){
@@ -391,6 +397,8 @@ static int menu(void){
      }
    }else if(!SDL_WaitEventTimeout(&e,250))continue;
    else if(e.type==SDL_QUIT){action=0;break;}
+   else if((e.type==SDL_JOYDEVICEADDED||e.type==SDL_JOYDEVICEREMOVED)&&wtActive&&*wt.box){scan();dirty=1;}
+   else if(wtBoxEvent(&e))continue;
    else if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_EXPOSED)dirty=1;
    else if(e.type==SDL_CONTROLLERDEVICEADDED||e.type==SDL_CONTROLLERDEVICEREMOVED){scan();dirty=1;}
    else if(e.type==SDL_TEXTINPUT&&sub==EDIT_NAME){
@@ -425,6 +433,7 @@ static int menu(void){
    }
    if(k){action=choose(k);dirty=1;}
    if(action==3){
+     wtBoxClose();
      int r=wtSetup(d,renderer,tex,pixels);
      action=r<0?0:-1;dirty=1;if(r==1)row=0;
      opened=SDL_GetTicks();scan();
@@ -436,7 +445,7 @@ static int menu(void){
    if(ok==1)SetEnvironmentVariableA("OR2_WHEEL_GUID",wtGuid);
  }
  for(int i=0;i<pads;i++)SDL_GameControllerClose(device[i]);
- pads=0;
+ wtBoxClose();pads=0;
  SelectObject(d,old);DeleteObject(bmp);DeleteDC(d);
  SDL_DestroyTexture(tex);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(w);SDL_Quit();
  return action;

@@ -254,6 +254,58 @@ static void t300Tests(void){
  assert(!SDL_JoystickDetachVirtual(si));assert(!SDL_JoystickDetachVirtual(ix));wtActive=0;
  puts("PASS T300RS preview, cancel, recalibrate, F + Enter, 7 buttons, steering, pedals, TH8A 1-6, reload, mismatches and invalid bank");
 }
+static void boxTest(SDL_GameController *pad,SDL_Joystick *js,WTDraft d,const char *guid){
+ SDL_VirtualJoystickDesc v={0};
+ v.version=SDL_VIRTUAL_JOYSTICK_DESC_VERSION;v.type=SDL_JOYSTICK_TYPE_UNKNOWN;
+ v.vendor_id=0x16d0;v.product_id=0x0d66;v.name="Simucube Link";v.naxes=8;v.nbuttons=128;v.nhats=1;
+ int ix=SDL_JoystickAttachVirtualEx(&v);assert(ix>=0);
+ assert(wtModel(ix)==WT_LINK&&!wtCanForce(ix));
+ SDL_Joystick *box=SDL_JoystickOpen(ix);assert(box);
+ wtNextBox(&d,guid);assert(wtMatch(ix,d.p.box));
+ int orig=d.p.keys[1];assert(orig==21);
+ d.bindingBox=1;d.button=0;
+ for(int k=0;k<WT_KEYS;k++)wtBind(&d,k==8?WT_BUTTONS:k==1?21:127-k);
+ assert(d.button==-1&&d.p.keys[1]==orig&&d.p.boxKey[1]==22);
+ d.button=1;wtBind(&d,127);assert(d.conflict&&d.p.boxKey[1]==22);
+ d.conflict=0;d.button=-1;
+ assert(wtSaveAt(guid,&d.p,1));
+ WTBank bank;assert(wtReadBank(guid,&bank)&&bank.selected==1&&bank.mask==3&&
+     !*bank.slot[0].box&&bank.slot[0].gain==5&&bank.slot[1].boxKey[0]==128);
+ assert(wtShare(&d,1,js)&&wtShare(&d,0,js)&&!d.p.gain&&d.p.boxKey[1]==22);
+ assert(wtInstall(guid,&bank.slot[1])&&wtPeripheral(ix)&&!wtIndex(ix));
+ wtBoxRefresh(pad);assert(wtBox==box&&wtBoxArmed);
+ for(int k=0;k<WT_KEYS;k++){
+   int key=wt.boxKey[k]-1;
+   SDL_FlushEvents(SDL_FIRSTEVENT,SDL_LASTEVENT);
+   if(key>=128)assert(!SDL_JoystickSetVirtualHat(box,0,1));
+   else assert(!SDL_JoystickSetVirtualButton(box,key,1));
+   SDL_GameControllerUpdate();
+   int n=0;SDL_Event e;
+   while(SDL_PollEvent(&e)){
+     if(wtBoxEvent(&e))continue;
+     if(e.type==SDL_CONTROLLERBUTTONDOWN){
+       assert(e.cbutton.which==SDL_JoystickInstanceID(js)&&e.cbutton.button==wtBoxButtons[k]);n++;
+     }
+   }
+   assert(n==1&&wtLogicalButton(pad,wtBoxButtons[k]));
+   wtBoxRefresh(pad);assert(!wtBoxArmed&&!wtLogicalButton(pad,wtBoxButtons[k]));
+   if(key>=128)assert(!SDL_JoystickSetVirtualHat(box,0,0));
+   else assert(!SDL_JoystickSetVirtualButton(box,key,0));
+   SDL_GameControllerUpdate();while(SDL_PollEvent(&e))wtBoxEvent(&e);
+   assert(wtBoxArmed&&!wtLogicalButton(pad,wtBoxButtons[k]));
+ }
+ assert(!SDL_JoystickSetVirtualButton(js,21,1));SDL_GameControllerUpdate();
+ assert(wtLogicalButton(pad,SDL_CONTROLLER_BUTTON_A));
+ assert(!SDL_JoystickSetVirtualButton(js,21,0));SDL_GameControllerUpdate();
+ int dup=SDL_JoystickAttachVirtualEx(&v);assert(dup>=0);
+ wtBoxRefresh(pad);assert(!wtBox);
+ assert(!SDL_JoystickDetachVirtual(dup));wtBoxRefresh(pad);assert(wtBox);
+ assert(!SDL_JoystickDetachVirtual(ix));assert(!wtLogicalButton(pad,SDL_CONTROLLER_BUTTON_START));
+ wtBoxClose();SDL_JoystickClose(box);
+ assert(wtInstall(guid,&bank.slot[0])&&wtSaveAt(guid,&bank.slot[0],0));
+ assert(!*wt.box&&wt.gain==5);
+ puts("PASS WT13: Link without actuator blocked, 9 auxiliary bindings, 128th button, POV, duplicate, unplug, held keys, shared file, mixed slots");
+}
 static void r3Grid(void){
  const char *g="030007036e3400000500000000000000";
  const char *bundle="MOZA R3 Racing Wheel and Pedals";
@@ -316,6 +368,7 @@ static void r3Grid(void){
   assert(SDL_GameControllerGetButton(pad,j==0?SDL_CONTROLLER_BUTTON_DPAD_UP:j==1?SDL_CONTROLLER_BUTTON_DPAD_DOWN:SDL_CONTROLLER_BUTTON_A));
   assert(!SDL_JoystickSetVirtualButton(js,key,0));SDL_GameControllerUpdate();
  }
+ boxTest(pad,js,d,guid);
  v.name="MOZA R3";
  int dup=SDL_JoystickAttachVirtualEx(&v);assert(dup>=0&&!wtCanForce(ix)&&!wtCanForce(dup));
  assert(!SDL_JoystickDetachVirtual(dup));
@@ -418,6 +471,18 @@ int main(void){
   SDL_Quit();return 2;
  }
  wcscpy(localRoot.path,L".");
+ int kd=attachVID(0x10f5,0x7130,"VelocityOne Race KD3",1);
+ assert(wtModel(kd)==WT_KD3&&wtCanForce(kd));
+ char kdGuid[33];wtDeviceGuid(kd,kdGuid);WTDraft kdSlots[WT_SLOTS],kdDraft;
+ wtProfiles(kdSlots,&kdDraft,kdGuid,8,kd);
+ assert(kdDraft.model==WT_KD3&&!kdDraft.p.gain);
+ SDL_Joystick *kdStick=SDL_JoystickOpen(kd);assert(kdStick);calibrate(&kdDraft,kdStick,NULL);
+ wtCycleOutput(&kdDraft);assert(kdDraft.p.gain==5);
+ int kdDup=attachVID(0x10f5,0x7130,"VelocityOne Race KD3 second",1);
+ assert(!wtCanForce(kd)&&!wtCanForce(kdDup));
+ assert(!SDL_JoystickDetachVirtual(kdDup));
+ SDL_JoystickClose(kdStick);assert(!SDL_JoystickDetachVirtual(kd));
+ puts("PASS virtual KD3: 10f5:7130, calibration, Off > 5%, duplicate lock");
  r3Grid();
  if(!SDL_NumJoysticks()){t300Tests();checkR3(127);checkR3(128);}
  else puts("SKIP R3 and T300RS full launcher test with physical devices present");

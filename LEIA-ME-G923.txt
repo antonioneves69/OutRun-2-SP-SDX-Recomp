@@ -1,5 +1,11 @@
-OUTRUN 2 SP SDX    /    TESTE DE VOLANTE 09
+OUTRUN 2 SP SDX    /    TESTE DE VOLANTE 13
 Logitech G923 • G920 • G29    /    Windows x64
+
+Teste de pausa no G923
+Com força baixa no G HUB, use Physics, Enhanced e limite de 5% no jogo.
+Pause e volte à corrida quatro vezes sem mudar os ajustes. O volante
+continua com a mesma resistência? Procure "binding retained" nas linhas
+[wheel] do runtime.log. Se houver movimento inesperado, pare e use F8.
 
 Comece em uma pasta nova. Mantenha sua instalação RC4 separada.
 Este pacote é experimental. Ainda precisamos de testes com volantes físicos.

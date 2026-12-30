@@ -12,7 +12,8 @@ static int wtReturnPercent(WTControl p){
 static int wtNewMethod(int model){
  switch(model){
  case 25:case 27:case 29:case 920:case 923:case WT_DFGT:case WT_RS50:
- case 150:case 248:case 300:case WT_TMX:return WT_ENHANCED;
+ case 150:case 248:case 300:case WT_TMX:case WT_R3:case WT_KD3:return WT_ENHANCED;
+ case WT_LINK:return WT_DIRECT;
  default:return WT_CLASSIC;
  }
 }
@@ -406,7 +407,7 @@ static int pedal(SDL_GameController *p,int i){
  int wheel=wtPad(p),v=wheel?defaults.pad[i]:current.pad[i];
  if(v>=32&&wheel)return wtTrigger(p,v!=32);
  if(v>=32)return SDL_GameControllerGetAxis(p,v==32?SDL_CONTROLLER_AXIS_TRIGGERRIGHT:SDL_CONTROLLER_AXIS_TRIGGERLEFT);
- return SDL_GameControllerGetButton(p,v)?32767:0;
+ return wtLogicalButton(p,v)?32767:0;
 }
 
 

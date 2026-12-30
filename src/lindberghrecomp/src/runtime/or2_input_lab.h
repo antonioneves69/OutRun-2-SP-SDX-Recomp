@@ -128,7 +128,7 @@ static void labDraw(HDC dc,HFONT item,HFONT hint){
  }
  const wchar_t *labels[]={L"Coin",L"Start",L"View",L"Pause",L"Gear +",L"Gear -",L"Track -",L"Track +",L"Test",L"Service",L"Left",L"Right"};
  int held[]={race_key(4)||pedal(p,2)>16000,race_key(5)||pedal(p,3)>16000,race_key(8)||pedal(p,5)>16000,
-  pedal(p,4)>16000||(p&&inRace()&&SDL_GameControllerGetButton(p,SDL_CONTROLLER_BUTTON_START)),
+  pedal(p,4)>16000||(p&&inRace()&&wtLogicalButton(p,SDL_CONTROLLER_BUTTON_START)),
   up||race_key(6)||pedal(p,6)>16000,down||race_key(7)||pedal(p,7)>16000,pedal(p,8)>16000,pedal(p,9)>16000,
   race_key(OR_TEST),race_key(OR_SERVICE),race_key(0),race_key(1)};
  pause_text(dc,hint,40,277,L"M A P P E D   S W I T C H E S",gold);

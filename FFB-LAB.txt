@@ -1,9 +1,18 @@
-SDX   /   WHEEL TEST 12                                  FFB LAB
+SDX   /   WHEEL TEST 13                                  FFB LAB
 
 Windows x64. No game files, previous setup or SDL download required.
 Extract the folder first. Run FFB-Lab.exe. The tool does not read or
 change your game's wheel setup. Use the same PC mode and rotation in
 each test. Close the game and other wheel tools before testing.
+
+FIRST SCAN
+
+Start Scan-Inputs.cmd for an input-only check. Choose the USB device
+with Tab, turn slightly, press each pedal separately and press S to save
+axis ranges. No motor test is available in this mode. Close it with Esc.
+For KD3, check for 10f5:7130. Keep K: DRIVE STOP within reach.
+Simucube Link requires Safe mode, low torque and a verified X actuator.
+Only method 3 at 2% is available for Link. Stop if checks fail.
 
 BEFORE YOU START
 

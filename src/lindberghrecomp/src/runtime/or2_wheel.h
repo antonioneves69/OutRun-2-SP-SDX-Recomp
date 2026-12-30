@@ -94,12 +94,37 @@ static int wheelThreadStart(void);
 static int wheelUseX(int vid,int pid,int axes){
  if(axes!=1)return 0;
  int model=wtIdentify(vid,pid,NULL);
- return (vid==0x346e&&pid==5&&model==WT_R3)||
+ return model==WT_KD3||(vid==0x346e&&pid==5&&model==WT_R3)||
         (vid==0x046d&&(model==920||model==923||model==WT_RS50))||
         (vid==0x044f&&(model==300||model==248||model==150||model==WT_TMX));
 }
 static int wheelReady(int slot){
  return wheels[slot].dev!=NULL||wheels[slot].native.effect!=NULL;
+}
+static int wtBindingAllowed(int slot){
+ SDL_Joystick *js=SDL_GameControllerGetJoystick(g_pad[slot]);
+ if(!js||!SDL_JoystickGetAttached(js))return 0;
+ SDL_JoystickID id=SDL_JoystickInstanceID(js);
+ if(id<0)return 0;
+ for(int ix=0;ix<SDL_NumJoysticks();ix++)if(SDL_JoystickGetDeviceInstanceID(ix)==id){
+  return wtCanForce(ix)&&wtDeviceModel(ix,1)==wheels[slot].model;
+ }
+ return 0;
+}
+/* SDL2 DirectInput shares the joystick device. HapticClose calls
+   Unacquire. A joystick update lets SDL reacquire it before one retry.
+   Never retry effect writes, force stops or a different device. */
+static SDL_Haptic *wtOpenSDL(SDL_Joystick *joy,int ix){
+ SDL_Haptic *dev=SDL_HapticOpenFromJoystick(joy);
+ if(dev)return dev;
+ fprintf(stderr,"[wheel] SDL open failed: %s\n",SDL_GetError());
+ if(!wtPower()||ix<0)return NULL;
+ SDL_JoystickUpdate();
+ if(!SDL_JoystickGetAttached(joy)||SDL_JoystickInstanceID(joy)!=SDL_JoystickGetDeviceInstanceID(ix)||
+    !wtCanForce(ix)||!wtPower())return NULL;
+ dev=SDL_HapticOpenFromJoystick(joy);
+ fprintf(stderr,"[wheel] SDL open after input poll: %s\n",dev?"ready":SDL_GetError());
+ return dev;
 }
 static void wheelOpenAs(int slot,WTControl output){
  static const Uint16 kinds[W_COUNT]={SDL_HAPTIC_CONSTANT,SDL_HAPTIC_SPRING,SDL_HAPTIC_DAMPER,SDL_HAPTIC_SINE};
@@ -116,12 +141,16 @@ static void wheelOpenAs(int slot,WTControl output){
  for(int j=0;j<SDL_NumJoysticks();j++)if(SDL_JoystickGetDeviceInstanceID(j)==SDL_JoystickInstanceID(joy)){ix=j;break;}
  w->model=wtDeviceModel(ix,1);
  /* The rotation wizard can suggest a curve with forces disabled. */
- if(!wt.gain){fprintf(stderr,"[wheel] game FFB off, driver centring unchanged\n");return;}
+ if(!wt.gain){fprintf(stderr,"[wheel] game FFB off, driver centring unchanged / %04x:%04x / %s\n",vid,pid,
+    !wtCanForce(ix)?"ID blocked or no actuator":"check W > F in launcher");return;}
  w->requested=1;
  if(!w->model||!SDL_JoystickGetAttached(joy)){
   fprintf(stderr,"[wheel] %04x:%04x unavailable or input only\n",vid,pid);return;
  }
- if(w->model==WT_RS50||w->model==WT_R12||w->model==WT_R3){
+ if(w->model==WT_LINK&&(method!=WT_DIRECT||wt.gain!=5||wt.steer!=0||wt.right<=wt.left)){
+  fprintf(stderr,"[wheel] Simucube Link requires Direct Drive method, verified X steering and 5%% limit\n");return;
+ }
+ if(w->model==WT_KD3||w->model==WT_LINK||w->model==WT_RS50||w->model==WT_R12||w->model==WT_R3){
   if(!wtCanForce(ix)){fprintf(stderr,"[wheel] ambiguous direct drive device\n");return;}
   fprintf(stderr,"[wheel] %s %04x:%04x / race boost %d%% / spring %d%% / damping %d%%\n",
     wtPreset(w->model)->name,vid,pid,100+25*w->control.boost,wt.spring,wt.damper);
@@ -144,8 +173,8 @@ static void wheelOpenAs(int slot,WTControl output){
  if(SDL_JoystickIsHaptic(joy)!=1){
    fprintf(stderr,"[wheel] no haptic driver, steering only\n");return;
  }
- SDL_Haptic *dev=SDL_HapticOpenFromJoystick(joy);
- if(!dev){fprintf(stderr,"[wheel] cannot open: %s\n",SDL_GetError());return;}
+ SDL_Haptic *dev=wtOpenSDL(joy,ix);
+ if(!dev)return;
  /* Some gamepad drivers list every effect. Unless SDL knows the device as a
     wheel, expect a single force axis. Anything else keeps the rumble path. */
  unsigned can=SDL_HapticQuery(dev),need=SDL_HAPTIC_CONSTANT|(method?0:SDL_HAPTIC_SPRING);
@@ -889,6 +918,9 @@ static void wtCompareEnd(void){
  if(slot<0)return;
  comparison.slot=-1;
  wheelStop();
+ if(wtPower()&&wheelReady(slot)&&!wheels[slot].pending&&g_pad[slot]&&wtPad(g_pad[slot])&&
+    SDL_GameControllerGetAttached(g_pad[slot])&&wtBindingAllowed(slot)&&
+    wtPack(wheels[slot].control)==wtPack(current.output))return;
  wheelClose(slot);
  if(g_pad[slot]&&wtPad(g_pad[slot])&&SDL_GameControllerGetAttached(g_pad[slot]))
   wheelOpen(slot);
@@ -905,8 +937,10 @@ static void wtCompareRun(int slot,int spring){
  if(comparison.slot!=slot)wtCompareEnd();
  if(slot>=0&&slot<2&&wtPad(g_pad[slot])&&SDL_GameControllerGetAttached(g_pad[slot])&&
     wtPower()&&(!split_id||slot==split_id-1)){
-  if(comparison.slot<0||wtPack(wheels[slot].control)!=wtPack(preview)||!wheelReady(slot)){
-   comparison.slot=slot;
+  comparison.slot=slot;
+  if(wheelReady(slot)&&!wtBindingAllowed(slot)){
+   wheelClose(slot);
+  }else if(!wheelReady(slot)||wtPack(wheels[slot].control)!=wtPack(preview)){
    wheelOpenAs(slot,preview);
   }
   if(wheelReady(slot)&&wtPower()&&wtPack(wheels[slot].control)==wtPack(preview))
@@ -924,6 +958,7 @@ static void wheelFeedbackHint(wchar_t *sub,int slot,int row,int result,int stren
  if(!wtPad(g_pad[slot]))msg=L"No wheel on this seat";
  else if(!wt.gain)msg=L"Game FFB off / Driver spring may remain";
  else if(SDL_AtomicGet(&wheelCut))msg=L"FFB stopped / Restart to reset";
+ else if(w->model==WT_LINK&&w->control.method!=WT_DIRECT)msg=L"Simucube Link / Apply Direct Drive";
  else if(!wheelReady(slot))msg=w->needsSoftware?L"No driver spring / Select Enhanced":L"Steering only / Check runtime log";
  else if(wtPack(draft.output)!=wtPack(w->control))msg=L"Apply the new method before testing";
  else if(row==9||row==12){
@@ -931,7 +966,7 @@ static void wheelFeedbackHint(wchar_t *sub,int slot,int row,int result,int stren
   else if(!strength)msg=L"Raise vibration master to test";
   else if(row==12&&w->control.method&&w->control.centre==3)msg=L"Enable dynamic centring first";
   else if(!w->control.method&&row==9&&w->id[W_SINE]<0)msg=L"Driver has no sine effect";
-  else if(result==6)msg=L"Test sent / Driver reports playing";
+  else if(result==6)msg=L"Driver playing / Verify force at rim";
   else if(result==7)msg=L"Test sent / Driver reports idle";
   else if(result==1)msg=L"Test sent / Status unknown";
   else if(result==2)msg=L"Test failed / Check runtime log";
@@ -942,9 +977,9 @@ static void wheelFeedbackHint(wchar_t *sub,int slot,int row,int result,int stren
  else swprintf(sub,128,L"FFB %ls / Limit %d%% / F8 stops",w->playing?L"used":L"ready",wt.gain);
  SDL_UnlockJoysticks();
 }
-/* Main thread owns the transition. A race, restart or return from
-   pause gets one fresh binding after focus is back. Never reopen on
-   each idle report, and never retry a failed stop or a latched cutoff. */
+/* Stop the effects, not the input device. SDL2 can lose the shared
+   DirectInput acquisition if we close and immediately reopen on resume.
+   Removal closes the slot in pad_event. A new snapshot fades in from zero. */
 typedef struct {int racing,pending,resume,watch;Uint32 at;} WTBoundary;
 static WTBoundary wtBoundary;
 static int wtTransition(WTBoundary *b,int race,int loading,int focus){
@@ -973,13 +1008,33 @@ static void wtRaceBoundary(int race,int loading,int focus){
  int why=wtTransition(b,race,loading,focus);
  if(why){
   wheelStop();
+  b->watch=0;
   for(int i=0;i<2;i++){
-   if((split_id&&i!=split_id-1)||!wtPad(g_pad[i])||!SDL_GameControllerGetAttached(g_pad[i]))continue;
+   if((split_id&&i!=split_id-1)||!g_pad[i]||!wtPad(g_pad[i])||!SDL_GameControllerGetAttached(g_pad[i]))continue;
    wtStateReport(i,why==1?"race entry":"pause resume");
-   if(!wtPower())continue;
-   wheelOpen(i);
-   wtStateReport(i,"fresh binding");
-   if(wheelReady(i))b->watch|=1<<i;
+   Wheel *w=&wheels[i];
+   if(!wtPower()||w->pending)continue;
+   if(wheelReady(i)&&!wtBindingAllowed(i)){
+    fprintf(stderr,"[wheel] P%d device identity changed, output disabled\n",i+1);
+    wheelClose(i);continue;
+   }
+   int keep=wheelReady(i)&&w->control.method==current.output.method;
+   if(!keep)wheelOpen(i);
+   if(!wheelReady(i)||!wtPower()){wtStateReport(i,"output unavailable");continue;}
+   /* Keep uploaded effects and the last parameters. Stop cleared on[],
+      so the next nonzero command calls RunEffect. Clear stale diagnostics. */
+   SDL_LockJoysticks();
+   w->driver=-1;w->playing=0;w->hasTrace=0;
+   memset(w->logged,0,sizeof w->logged);
+   memset(w->checks,0,sizeof w->checks);
+   memset(w->idle,0,sizeof w->idle);
+   memset(w->unknown,0,sizeof w->unknown);
+   memset(w->recovered,0,sizeof w->recovered);
+   SDL_UnlockJoysticks();
+   wtStateReport(i,keep?"binding retained":"binding restored");
+   if(w->model==WT_R3&&w->control.method==WT_CLASSIC)
+     fprintf(stderr,"[wheel] R3 Classic uses a driver spring. If centring is absent compare Enhanced at the same limit.\n");
+   b->watch|=1<<i;
   }
   b->at=SDL_GetTicks();
  }

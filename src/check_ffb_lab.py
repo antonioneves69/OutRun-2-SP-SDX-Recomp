@@ -71,6 +71,14 @@ int main(void){
   assert(calls==(reason==0?(k?54:15):reason==5?2:1));
   assert(peak<=limit*100);
  }
+ scanOnly=1;model=WT_KD3;method=NATIVE;stage=4;held=1;active=0;stopAt=0;cut=0;rawX=0;calls=0;
+ key(SDLK_SPACE);begin();assert(!active&&!connectOutput()&&!calls);
+ scanOnly=0;
+ model=WT_LINK;limit=2;method=NATIVE;
+ key(SDLK_l);key(SDLK_1);key(SDLK_2);assert(method==NATIVE&&limit==2);
+ method=X_AXIS;assert(!connectOutput());method=NATIVE;limit=5;assert(!connectOutput());
+ limit=2;assert(connectOutput());finish("done");
+ puts("PASS Link restricted to native X and 2% lab limit");
  puts("PASS FFB Lab: 84 scenarios, 3 backends, 2 tests, 2 limits, release, focus, unplug, F8, failed write, timer gap and wrap");
  return 0;
 }

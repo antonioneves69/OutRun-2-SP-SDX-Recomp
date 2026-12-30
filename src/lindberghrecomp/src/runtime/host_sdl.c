@@ -522,7 +522,7 @@ static unsigned pad_bits(SDL_GameController *p, int *coin,unsigned blocked)
     if(!(blocked&(1u<<7)) && (menuPOV>0||pedal(p,7)>16000))b|=CAB_P1_DOWN;
     int usedX=0;for(int n=0;n<PAD_COUNT;n++)if(current.pad[n]==SDL_CONTROLLER_BUTTON_X)usedX=1;
     if(!notice_active() && !usedX && SDL_GameControllerGetButton(p,SDL_CONTROLLER_BUTTON_X))b|=CAB_P1_BUTTON3;
-    if(!notice_active() && SDL_GameControllerGetButton(p,SDL_CONTROLLER_BUTTON_B))b|=CAB_P1_BUTTON2;
+    if(!notice_active() && wtLogicalButton(p,SDL_CONTROLLER_BUTTON_B))b|=CAB_P1_BUTTON2;
     *coin=!(blocked&(1u<<2)) && pedal(p,2)>16000;
     return b;
 }
@@ -1153,7 +1153,10 @@ static void pump(void)
     }
     split_qa_input();
     while (SDL_PollEvent(&e)) {
-        if(notice_event(&e))continue;
+        if(wtActive&&*wt.box&&(e.type==SDL_JOYDEVICEADDED||e.type==SDL_JOYDEVICEREMOVED)){
+            for(int i=0;i<2;i++)if(wtPad(g_pad[i]))wtBoxRefresh(g_pad[i]);
+        }
+        if(wtBoxEvent(&e)||notice_event(&e))continue;
         switch (e.type) {
         case SDL_CONTROLLERBUTTONDOWN:
             if(split_id&&(!g_pad[split_id-1]||e.cbutton.which!=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[split_id-1]))))break;
@@ -1393,7 +1396,11 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 12 / 0.8.0-rc5-wheel12 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 13 / 0.8.0-rc5-wheel13 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
+        if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
+        break;
+    }
     wtFromLauncher();
     if(wtActive&&!wtMethodSaved){
       for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtIndex(ix)&&wtCanForce(ix)){
@@ -1402,6 +1409,7 @@ int host_window_open(const char *title)
     }
     if(wtActive&&(wt.lever[0]||wt.gate[0]))atexit(wtCloseLever);
     if(wtActive&&*wt.pedals)atexit(wtClosePedals);
+    if(wtActive&&*wt.box)atexit(wtBoxClose);
     if(split_id&&getenv("OR2_PROBE")&&getenv("OR2_VIRTUAL")){
       for(int i=0;i<2;i++){
         int n=getenv("OR2_RESCUE_TEST")?testPad(i):SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,6,15,0);
@@ -2789,6 +2797,10 @@ static int hotd4_pause_loop(int w, int h)
                 }
                 fprintf(stderr,"[ui] %c page=%d row=%d listen=%d sc=%d\n",k,page,row,orListen,e.key.keysym.scancode);
             }else if(!SDL_WaitEventTimeout(&e,(page==INPUT_TEST||page==INPUT_CAL)?35:80)){if(pair)split_wait_peer();continue;}
+            if(wtActive&&*wt.box&&(e.type==SDL_JOYDEVICEADDED||e.type==SDL_JOYDEVICEREMOVED)){
+                for(int i=0;i<2;i++)if(wtPad(g_pad[i]))wtBoxRefresh(g_pad[i]);
+            }
+            if(wtBoxEvent(&e))continue;
             int select=0,back=0,move=0,delta=0,redraw=0;
             if(e.type==SDL_QUIT || (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_CLOSE)){action=MAIN_MENU;break;}
             if(wtActive&&e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_F8){

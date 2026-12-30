@@ -2,7 +2,7 @@
    through the whole workflow even before a controller mapping exists. */
 typedef struct {
  WTProfile p;int model,noForce,crp,tune,line,pn,pr[WT_AXES],po[WT_AXES];wchar_t pedalName[85],leverName[85];int stage,n,origin[WT_AXES],raw[WT_AXES];
- int lastInput,buttons,hats;
+ int lastInput,buttons,hats,bindingBox,boxConnected; wchar_t boxName[85];
  int button,conflict,gateStep,assigned[6],leverStep,leverFirst,leverConnected,slot,saved;
  const wchar_t *notice;
 } WTDraft;
@@ -16,7 +16,7 @@ static void wtReport(int selected, SDL_Joystick *js){
  if(!f)return;
  SDL_version version;SDL_GetVersion(&version);
  int count=SDL_NumJoysticks();
- fprintf(f,"SDX Wheel Test 12 / SDL %u.%u.%u / devices=%d\n",
+ fprintf(f,"SDX Wheel Test 13 / SDL %u.%u.%u / devices=%d\n",
    version.major,version.minor,version.patch,count);
  for(int i=0;i<count;i++){
    fprintf(f,"Device %d VID=%04x PID=%04x model=%d gamepad=%d%s\n",i,
@@ -31,13 +31,16 @@ static void wtReport(int selected, SDL_Joystick *js){
  if(js&&selected>=0)fprintf(f,"FFB profile %s / ID check %s\n",wtPreset(wtModel(selected))->name,
      wtCanForce(selected)?"eligible (driver support not tested)":wtForceCheck(selected)==WT_DUPLICATE?
        "input only - duplicate device ID":"input only - unverified USB ID");
+ if(js&&selected>=0&&wtModel(selected)==WT_LINK)
+   fprintf(f,"Simucube Link candidate / SDL haptic %d / native X verification required / no automatic forces\n",SDL_JoystickIsHaptic(js));
  if(js)fprintf(f,"Opened: axes=%d buttons=%d hats=%d\n",
    SDL_JoystickNumAxes(js),SDL_JoystickNumButtons(js),SDL_JoystickNumHats(js));
  else fputs(selected<0?"No supported wheel found.\n":"Could not open wheel.\n",f);
  fclose(f);
 }
 static int wtFind(void){
- for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i))return i;
+ for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)&&wtModel(i)!=WT_LINK)return i;
+ /* Link accessories also expose axes. Require explicit Tab selection once. */
  for(int i=0;i<SDL_NumJoysticks();i++){
    char g[33];WTProfile p;wtDeviceGuid(i,g);
    if(!wtShifter(i)&&!wtCRP(i)&&wtLoad(g,&p))return i;
@@ -126,13 +129,14 @@ static void wtProfiles(WTDraft drafts[WT_SLOTS],WTDraft *d,const char *g,int n,i
    if(!(v->saved&(1<<a)))wtSeedButtons(&v->p,ix);
    if(pedal>=0&&!(v->saved&(1<<a)))wtDeviceGuid(pedal,v->p.pedals);
   }
-  if(v->noForce)v->p.gain=0;
+  if(v->noForce||(model==WT_LINK&&(v->p.gain!=5||v->p.steer!=0||v->p.right<=v->p.left)))v->p.gain=0;
  }
  wtT300Preview(&drafts[0],g,ix);
  *d=drafts[d->slot];
 }
 static const wchar_t *wtBlocked(const WTDraft *d){
  if(d->noForce==WT_DUPLICATE)return L"Duplicate ID. Disconnect the duplicate and rescan.";
+ if(d->model==WT_LINK)return L"Link input only. Check haptic support and steering X.";
  if(d->model==WT_RS50)return L"RS50: use native PC mode and rescan.";
  return L"USB ID not verified. Check PC mode and Wheel-check.txt.";
 }
@@ -140,6 +144,12 @@ static void wtCycleOutput(WTDraft *d){
  if(d->noForce){
   d->p.gain=0;
   d->notice=wtBlocked(d);
+  return;
+ }
+ if(d->model==WT_LINK){
+  if(d->p.steer!=0||d->p.left>=d->p.right){d->p.gain=0;d->notice=wtBlocked(d);return;}
+  d->p.gain=d->p.gain?0:5;
+  d->notice=d->p.gain?L"Direct Drive only. Keep Tuner in Safe mode.":NULL;
   return;
  }
  int g=d->p.gain;
@@ -244,6 +254,7 @@ static int wtShare(WTDraft *d,int writing,SDL_Joystick *js){
  if(!ok||(usb&&strcmp(t.pedals,"00000000000000000000000000000000"))||!wtValid(&t,d->n)||(usb&&(t.gas>=d->pn||t.brake>=d->pn)))return 0;
  for(int k=0;k<WT_KEYS;k++)if(!wtKeyPresent(js,t.keys[k]))return 0;
  strcpy(t.pedals,d->p.pedals);strcpy(t.shifter,d->p.shifter);
+ strcpy(t.box,d->p.box);memcpy(t.boxKey,d->p.boxKey,sizeof t.boxKey);
  d->p=t;d->stage=5;return 1;
 }
 static int wtLargest(WTDraft *d,int avoid){
@@ -292,14 +303,33 @@ static void wtCapture(WTDraft *d){
  d->stage++;
 }
 static const wchar_t *wtActions[]={L"Start / pause",L"Enter / A  (View in race)",L"Back  /  B",L"Extra pause",L"Shift up",L"Shift down",L"Insert coin",L"Previous track in race",L"Next track in race"};
+static void wtNextBox(WTDraft *d,const char *guid){
+ int i=wtFindGuid(d->p.box)+1;
+ for(;i<SDL_NumJoysticks();i++){
+   if(wtMatch(i,guid)||wtMatch(i,d->p.pedals)||wtMatch(i,d->p.shifter)||wtShifter(i)||wtCRP(i))continue;
+   char id[33];wtDeviceGuid(i,id);
+   SDL_Joystick *js=wtOpenGuid(id);if(!js)continue;
+   int ok=SDL_JoystickNumButtons(js)>0||SDL_JoystickNumHats(js)>0;
+   SDL_JoystickClose(js);if(ok)break;
+ }
+ if(i<SDL_NumJoysticks())wtDeviceGuid(i,d->p.box);else *d->p.box=0;
+ memset(d->p.boxKey,0,sizeof d->p.boxKey);
+ d->notice=*d->p.box?L"V binds the box. X changes device and clears box keys.":L"Button box off. Enter saves.";
+}
+static int wtDraftKey(WTDraft *d,int i){
+ return d->bindingBox?d->p.boxKey[i]-1:d->p.keys[i];
+}
+static void wtSetDraftKey(WTDraft *d,int i,int key){
+ if(d->bindingBox)d->p.boxKey[i]=key+1;else d->p.keys[i]=key;
+}
 static void wtBind(WTDraft *d,int key){
  if(d->button<0||d->button>=WT_KEYS||key< -1||key>=WT_INPUTS)return;
- if(key>=0)for(int j=0;j<WT_KEYS;j++)if(j!=d->button&&d->p.keys[j]==key){
+ if(key>=0)for(int j=0;j<WT_KEYS;j++)if(j!=d->button&&wtDraftKey(d,j)==key){
    if(d->conflict!=j+1){d->conflict=j+1;return;}
-   d->p.keys[j]=-1;
+   wtSetDraftKey(d,j,-1);
  }
  d->conflict=0;
- d->p.keys[d->button]=key;
+ wtSetDraftKey(d,d->button,key);
  if(++d->button==WT_KEYS)d->button=-1;
  d->notice=NULL;
 }
@@ -345,7 +375,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
  const wchar_t *hint[]={L"Cycle each pedal once, then release both.",L"Hold the left limit you want to use.",L"Hold the right limit you want to use.",L"Straighten up and hold full throttle.",L"Release the gas and hold full brake.",L"Try the wheel and both pedals."};
 
  wchar_t s[128];sunset_drive(dc);
- label(dc,78,40,19,0,ICE,L"S D X     /     W H E E L     T E S T     1 2");
+ label(dc,78,40,19,0,ICE,L"S D X     /     W H E E L     T E S T     1 3");
  label(dc,80,74,55,1,PINK,L"Wheel setup");label(dc,76,69,55,1,WHITE,L"Wheel setup");
  if(!deviceName){
    label(dc,78,189,34,1,GOLD,L"No preset detected");
@@ -383,7 +413,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
    label(dc,86,405,20,0,WHITE,L"Use a different position for each shift.");
    label(dc,86,463,20,0,ICE,L"Esc cancels. Delete clears both shifts.");
  }else if(d->button>=0){
-   swprintf(s,128,L"BUTTON    /    %02d   OF   %02d",d->button+1,WT_KEYS);
+   swprintf(s,128,d->bindingBox?L"BUTTON BOX    /    %02d   OF   %02d":L"BUTTON    /    %02d   OF   %02d",d->button+1,WT_KEYS);
    label(dc,86,250,19,0,ICE,s);
    fit(dc,86,285,40,485,GOLD,wtActions[d->button]);
    if(d->conflict){
@@ -391,7 +421,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
      fit(dc,86,357,23,488,GOLD,s);
      fit(dc,86,384,18,488,WHITE,L"Press again to move it, or use another button.");
    }else label(dc,86,371,22,0,WHITE,L"Press a button or a POV direction.");
-   wchar_t assigned[32];wtKeyLabel(assigned,p->keys[d->button]);
+   wchar_t assigned[32];wtKeyLabel(assigned,wtDraftKey(d,d->button));
    swprintf(s,128,L"Up / Down   Choose action     /     %ls",assigned);
    fit(dc,86,475,19,489,ICE,s);
    fit(dc,86,432,19,489,WHITE,L"Enter clears this action. Esc ends binding.");
@@ -409,8 +439,10 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
     label(dc,86,412,19,0,ICE,s);
     swprintf(s,128,p->gate[0]?L"H   H-pattern set    /    %ls":p->lever[0]?L"S   Sequential set    /    %ls":L"S   Sequential    H   H-pattern    /    %ls",d->leverConnected?d->leverName:*p->shifter?L"Offline":L"Press K to select USB");
     fit(dc,86,448,18,492,ICE,s);
-    label(dc,86,483,18,0,WHITE,L"I    Import        E    Export     /    Wheel-share.txt");
+    swprintf(s,128,L"X   Button box     V   Bind    /    %ls",*p->box?d->boxName:L"Off");
+    fit(dc,86,483,18,492,WHITE,s);
     fit(dc,86,518,17,492,WHITE,d->noForce?wtBlocked(d):
+       d->model==WT_LINK?L"Link: Direct Drive only. F toggles 5%. Safe mode.":
        p->gain?L"F8 cuts forces. Adjust FFB boost in Pause.":L"Press F for 5% game FFB. Enter saves.");
    }else{
     label(dc,86,392,20,0,WHITE,L"Hold the position and press Enter.");
@@ -442,8 +474,8 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
     swprintf(s,128,L"%d",reading);label(dc,1051,y,17,0,ICE,s);
    }
  }
- label(dc,74,676,18,0,WHITE,d->tune?L"Up / Down   Choose       Left / Right   Adjust       Enter / Esc   Return to preview":(d->gateStep||d->leverStep)?L"Shift   Assign       Delete   Clear       Esc   Cancel":d->button>=0?L"Wheel button   Assign       Enter   Clear       Esc   Done":
-     stage==5?L"Enter   Save      T   Tune      J   Pedal source      K   USB shifter      R   Recalibrate      Esc   Cancel":
+ label(dc,74,676,18,0,WHITE,d->tune?L"Up / Down   Choose       Left / Right   Adjust       Enter / Esc   Return to preview":(d->gateStep||d->leverStep)?L"Shift   Assign       Delete   Clear       Esc   Cancel":d->button>=0?L"Button or POV   Assign       Enter   Clear       Esc   Done":
+     stage==5?L"Enter   Save     J   Pedals     K   Shifter     I / E   Import / Export     R   Recalibrate     Esc   Cancel":
      L"Enter   Capture position        R   Start over        Esc   Cancel");
 }
 /* Return 1 on save, 0 on cancel, -1 if the window closes. */
@@ -473,6 +505,7 @@ static void wtBindLever(WTDraft *d,int button){
 }
 static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
  WTDraft drafts[WT_SLOTS]={0},d;wtStart(&d,0);
+ SDL_Joystick *box=NULL;char lastBox[33]={0};unsigned boxHeld=0;
  SDL_Joystick *js=NULL,*lever=NULL,*ped=NULL;char guid[33]={0},lastPed[33]={0},lastLever[33]={0};
  int requested=-1;wchar_t name[128]={0};
  unsigned held=0;
@@ -484,12 +517,19 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
        wtDeviceGuid(i,guid);wtStart(&d,SDL_JoystickNumAxes(js));
        const char *nm=SDL_JoystickName(js);
        if(!nm||!MultiByteToWideChar(CP_UTF8,0,nm,-1,name,128))swprintf(name,128,L"%hs",wtPreset(wtModel(i))->name);
+       if(wtModel(i)==WT_LINK&&!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
        wtProfiles(drafts,&d,guid,d.n,i);
      }
      held=0;wtReport(i,js);
    }
    SDL_PumpEvents();
    if(js&&!SDL_JoystickGetAttached(js)){SDL_JoystickClose(js);js=NULL;wtStart(&d,0);}
+   if(box&&(strcmp(lastBox,d.p.box)||!SDL_JoystickGetAttached(box))){
+     SDL_JoystickClose(box);box=NULL;boxHeld=0;
+     if(d.bindingBox)d.button=-1;
+   }
+   if(js&&!box&&*d.p.box){box=wtOpenGuid(d.p.box);strcpy(lastBox,d.p.box);}
+   d.boxConnected=box!=NULL;wtName(box,d.boxName);
    if(lever&&(strcmp(lastLever,d.p.shifter)||!SDL_JoystickGetAttached(lever))){
      SDL_JoystickClose(lever);lever=NULL;d.leverStep=d.gateStep=0;
    }
@@ -521,7 +561,9 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
        if(d.gateStep)wtBindGate(&d,e.jbutton.button);else wtBindLever(&d,e.jbutton.button);continue;
      }
      if(js&&(e.type==SDL_JOYBUTTONDOWN||e.type==SDL_JOYHATMOTION)){
-       wtInputEvent(&d,js,&e,&held);continue;
+       if(d.button>=0&&d.bindingBox){if(box)wtInputEvent(&d,box,&e,&boxHeld);}
+       else wtInputEvent(&d,js,&e,&held);
+       continue;
      }
      if(e.type!=SDL_KEYDOWN||e.key.repeat)continue;
      SDL_Keycode key=e.key.keysym.sym;
@@ -594,11 +636,16 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
        d.notice=wtSeedButtons(&d.p,wtFindGuid(guid))?L"Button preset loaded. Enter saves. B remaps.":L"No button preset for this wheel. Use B to bind.";
        continue;
      }
-     if(key==SDLK_b){d.button=0;d.conflict=0;d.notice=NULL;}
+     if(key==SDLK_x){wtNextBox(&d,guid);break;}
+     if(key==SDLK_v&&!box){d.notice=L"X selects a connected USB button box.";continue;}
+     if(key==SDLK_b||key==SDLK_v){d.bindingBox=key==SDLK_v;d.button=0;d.conflict=0;d.notice=NULL;}
      if(key==SDLK_p)d.p.seat^=1;
      if(key==SDLK_f)wtCycleOutput(&d);
      if(accept){
        if(!SDL_JoystickGetAttached(js)||!wtPedalsOK(&d)){d.notice=L"Connect pedals or use J to recalibrate.";continue;}
+       if(*d.p.box&&(!strcmp(d.p.box,d.p.pedals)||!strcmp(d.p.box,d.p.shifter))){
+         d.notice=L"Choose a separate device for the box with X.";continue;
+       }
        if(!wtValid(&d.p,d.n)||!wtSaveAt(guid,&d.p,d.slot)||!wtInstall(guid,&d.p)){
          d.notice=L"Could not save. Check the Local folder.";continue;
        }
@@ -611,6 +658,7 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
     SDL_Delay(33);
    }
  }
+ if(box)SDL_JoystickClose(box);
  if(ped)SDL_JoystickClose(ped);
  if(lever)SDL_JoystickClose(lever);
  if(js)SDL_JoystickClose(js);
