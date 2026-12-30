@@ -8,7 +8,7 @@ mock=r"""
 static Uint32 tick;
 static int focus=1,pressed=1,attached=1,calls,stopped,failure,rawX;
 static int send(float torque){
- assert(active&&focus&&attached&&held&&pressed&&!cut&&fabsf(torque)<=.050001f);
+ assert(active&&focus&&attached&&held&&pressed&&!cut&&fabsf(torque)<=limit*.01f+.000001f);
  calls++;return !failure;
 }
 #define GetForegroundWindow() (focus?hwnd:NULL)
@@ -47,7 +47,7 @@ src=src[:src.index('static HFONT title,')]+r"""
 int main(void){
  hwnd=(HWND)1;js=(SDL_Joystick*)1;
  vid=0x44f;pid=0xb66e;model=300;
- for(int m=0;m<3;m++)for(int k=0;k<2;k++)for(int l=2;l<=5;l+=3)
+ for(int m=0;m<3;m++)for(int k=0;k<2;k++)for(int l=2;l<=30;l=l==2?5:l+5)
  for(int reason=0;reason<=6;reason++){
   stage=active=cut=held=calls=stopped=failure=rawX=stopAt=0;pressed=focus=attached=1;
   tick=0xffffff00u;limit=l;kind=k;
@@ -71,6 +71,18 @@ int main(void){
   assert(calls==(reason==0?(k?54:15):reason==5?2:1));
   assert(peak<=limit*100);
  }
+ stage=4;held=pressed=cut=active=calls=0;focus=attached=1;resetLimit();
+ key(SDLK_l);assert(limit==5);key(SDLK_l);assert(proposed==10);
+ key(SDLK_F10);assert(limit==5);key(SDLK_k);assert(!proposed&&limit==5);
+ key(SDLK_l);tick+=1001;pressed=1;key(SDLK_F10);assert(limit==5&&!calls);pressed=0;key(SDLK_k);
+ for(int n=10;n<=30;n+=5){
+  key(SDLK_l);assert(proposed==n&&limit==n-5);tick+=1001;key(SDLK_F10);
+  assert(!proposed&&limit==n&&!active&&!calls);
+ }
+ key(SDLK_l);assert(limit==30&&!proposed);key(SDLK_k);assert(limit==25);
+ key(SDLK_l);key(SDLK_F8);assert(!proposed&&cut&&!calls);
+ resetLimit();assert(limit==2);
+ puts("PASS Lab warning, delay, SPACE interlock, F8 and session reset");
  scanOnly=1;model=WT_KD3;method=NATIVE;stage=4;held=1;active=0;stopAt=0;cut=0;rawX=0;calls=0;
  key(SDLK_SPACE);begin();assert(!active&&!connectOutput()&&!calls);
  scanOnly=0;
@@ -79,7 +91,7 @@ int main(void){
  method=X_AXIS;assert(!connectOutput());method=NATIVE;limit=5;assert(!connectOutput());
  limit=2;assert(connectOutput());finish("done");
  puts("PASS Link restricted to native X and 2% lab limit");
- puts("PASS FFB Lab: 84 scenarios, 3 backends, 2 tests, 2 limits, release, focus, unplug, F8, failed write, timer gap and wrap");
+ puts("PASS FFB Lab: 294 scenarios, 3 backends, 2 tests, 7 limits, release, focus, unplug, F8, failed write, timer gap and wrap");
  return 0;
 }
 """

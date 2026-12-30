@@ -43,6 +43,7 @@ typedef struct {
  WTFilter filter;
  WTControl control;
  int requested,driver,hasTrace,lastKind,needsSoftware;
+ int raceLimit; /* Volatile override for this open device. Never part of a profile. */
  float axisPeak,wavePeak,tracePeak,lastAngle;
  Uint32 testTick;
  float testPower;
@@ -100,6 +101,13 @@ static int wheelUseX(int vid,int pid,int axes){
 }
 static int wheelReady(int slot){
  return wheels[slot].dev!=NULL||wheels[slot].native.effect!=NULL;
+}
+static int wtRaceCap(const Wheel *w){
+ int cap=w->raceLimit;
+ if(wt.gain<=0||wt.gain>20)return 0;
+ if(w->model==WT_LINK)return wt.gain==5?5:0;
+ if(w->model>WT_GENERIC&&cap>wt.gain&&cap<=50&&cap%5==0)return cap;
+ return wt.gain;
 }
 static int wtBindingAllowed(int slot){
  SDL_Joystick *js=SDL_GameControllerGetJoystick(g_pad[slot]);
@@ -371,13 +379,13 @@ static void wtRecord(Wheel *w,float axis,float shake,float angle,int test){
   w->lastKind=test;w->hasTrace=1;
  }
 }
-static int wtNativeSend(Wheel *w,float torque,Uint32 now,float pos){
+static int wtNativeSend(Wheel *w,float torque,Uint32 now,float pos,int ceiling){
  int raw;
  if(torque!=0&&(!wtDIAxis(&w->native,&raw)||fabsf(wtSteer(&wt,raw)/32767.f-pos)>.15f)){
   fprintf(stderr,"[wheel] DirectInput axis lost or out of sync with SDL, stopping output\n");
   w->driver=-2;SDL_AtomicSet(&wheelCut,1);wtHalt(w);return 0;
  }
- if(!wtDIWrite(&w->native,torque,wt.gain,now)){
+ if(!wtDIWrite(&w->native,torque,ceiling,now)){
   w->driver=-2;SDL_AtomicSet(&wheelCut,1);wtHalt(w);return 0;
  }
  w->driver=w->native.lastStatus;if(w->driver==1)w->playing=1;
@@ -390,9 +398,10 @@ static void wtMixSend(int slot,const WheelForces *f,int setting,float pos,Uint32
   Uint32 now=SDL_GetTicks();
   int native=w->native.effect!=NULL;
   int software=native||w->id[W_SINE]<0;
+  int ceiling=f->race?wtRaceCap(w):wt.gain;
   WTMix r=wtMix(&w->filter,w->model,w->control,f,pos,now,sample,
-                wheelTune(w->model,setting),wtLimit(),software);
-  if(native)wtNativeSend(w,r.torque,now,pos);
+                wheelTune(w->model,setting),ceiling*.01f,software);
+  if(native)wtNativeSend(w,r.torque,now,pos,ceiling);
   else{
    SDL_HapticEffect e=w->sent[W_CONSTANT];
    e.constant.level=(Sint16)-level(r.torque);
@@ -408,7 +417,7 @@ static void wtMixSend(int slot,const WheelForces *f,int setting,float pos,Uint32
   wtRecord(w,r.torque,r.wave,wtAngle(w->model,w->control,pos),0);
   if(now-w->reportAt>=5000){
    fprintf(stderr,"[wheel] %s peak request %+.3f%% wave %.3f%% at %+.1f deg / driver %d / cap %d%%\n",
-    native?"DirectInput":"Enhanced",w->axisPeak*100,w->wavePeak*100,w->lastAngle,w->driver,wt.gain);
+    native?"DirectInput":"Enhanced",w->axisPeak*100,w->wavePeak*100,w->lastAngle,w->driver,ceiling);
    if(native)fprintf(stderr,"[wheel] DirectInput finite starts %u / live updates %u / dynamic %d\n",
      w->native.starts,w->native.updates,w->native.continuous);
    w->reportAt=now;
@@ -430,7 +439,7 @@ static void wheelSend(int slot,const WheelForces *f,int setting){
    limited.saturation=unit(limited.saturation*gain);
   }
   float sum=fabsf(f->constant)+unit(f->saturation)+unit(f->damper)+unit(f->sine);
-  float limit=wt.gain*.01f;
+  float limit=f->race?wtRaceCap(w)*.01f:wtLimit();
   float k=wtAmplitude(limit,sum,f->race?w->control.boost:0);
   limited.constant*=k;limited.spring*=k;limited.saturation*=k;
   limited.damper*=k;limited.sine*=k;f=&limited;
@@ -525,7 +534,7 @@ static int wtTestStep(Wheel *w,int slot,Uint32 now){
  float fade=spring?unit((600.f-age)/90.f)*unit((age+10.f)/80.f):1;
  float torque=signal*w->testPower*fade;
  if(w->native.effect){
-  if(!wtNativeSend(w,torque,now,pos))return 0;
+  if(!wtNativeSend(w,torque,now,pos,wt.gain))return 0;
  }else{
   SDL_HapticEffect e=w->sent[W_CONSTANT];
   e.constant.level=(Sint16)-level(torque);
@@ -974,7 +983,7 @@ static void wheelFeedbackHint(wchar_t *sub,int slot,int row,int result,int stren
   else msg=row==12?L"Hold slightly off centre / 5% max":L"Short wheel pulse / 5% max";
  }
  if(msg)wcscpy(sub,msg);
- else swprintf(sub,128,L"FFB %ls / Limit %d%% / F8 stops",w->playing?L"used":L"ready",wt.gain);
+ else swprintf(sub,128,L"FFB %ls / Limit %d%% / F8 stops",w->playing?L"used":L"ready",wtRaceCap(w));
  SDL_UnlockJoysticks();
 }
 /* Stop the effects, not the input device. SDL2 can lose the shared

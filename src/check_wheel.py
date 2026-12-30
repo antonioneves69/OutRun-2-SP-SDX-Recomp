@@ -246,15 +246,28 @@ static void outputTests(void){
  wtDIEnumerate(&dev,&m);assert(!m.matches);dev.guidProduct.Data1=42;
  wtDIEnumerate(&dev,&m);wtDIEnumerate(&dev,&m);assert(m.matches==2);
  WheelForces in={.spring=.55f,.saturation=.9f,.period=45};
- Wheel *w=native(1);
+ Wheel *w;
+ for(int method=0;method<3;method++)for(int cap=5;cap<=50;cap+=5)for(int race=0;race<=1;race++){
+  WheelForces high={.race=race,.constant=1,.period=45};
+  w=method==WT_DIRECT?native(1):reset(300,5,1);
+  w->control.method=method;w->raceLimit=cap;
+  if(method==WT_CLASSIC)wheelSend(0,&high,0);
+  else wtMixSend(0,&high,0,0,now);
+  float sent=method==WT_DIRECT?abs(written)/10000.f:abs(captured[0].constant.level)/32767.f;
+  assert(fabsf(sent-(race?cap:5)*.01f)<.00015f);
+  wheelStop();
+ }
+ puts("PASS 60 race / non-race caps across Classic, Enhanced, DirectInput");
+ w=native(1);
  wtMixSend(0,&in,4,.10f,now);assert(written>0&&written<=500&&w->driver==1&&readStatus==1);
  now+=10;wtMixSend(0,&in,4,-.10f,now);assert(written<0&&written>=-500&&readStatus==1);
  now+=101;wtMixSend(0,&in,4,.10f,now);assert(readStatus==2);
  wtMixSend(0,&in,4,0,now);assert(!written&&motorStops==1);
  assert(wtDIWrite(&w->native,1,5,now)&&written==-500);
  assert(wtDIWrite(&w->native,-1,20,now)&&written==2000);
+ assert(wtDIWrite(&w->native,1,50,now)&&written==-5000);
  wtHalt(w);assert(!written);
- assert(!wtDIWrite(&w->native,NAN,5,now)&&!wtDIWrite(&w->native,.01f,25,now));
+ assert(!wtDIWrite(&w->native,NAN,5,now)&&!wtDIWrite(&w->native,.01f,55,now));
  writeFail=1;wtMixSend(0,&in,4,.1f,now);assert(wheelCut.value&&w->driver==-2&&!written);
  w=native(1);wtMixSend(0,&in,4,.1f,now);stopFail=1;w->native.device=NULL;wtHalt(w);
  assert(w->pending&&wheelCut.value);stopFail=0;wtRetryStops();assert(!written&&!w->pending);
@@ -727,6 +740,23 @@ static void wt11Tests(void){
  wt.mid=0;wt.left=-32768;wt.right=32767;wt.range=100;
  current=draft=defaults;draft.output=(WTControl){.method=1,.rotation=7,.minimum=4};
  draft.force=6;opened=0;connected=1;simulatedSteer=12000;split_id=0;
+ page=WHEEL_TUNE;row=6;wrongDevice=0;
+ wtTuneControl(0,0,1);assert(page==WHEEL_RISK&&!row&&!w->raceLimit);
+ now+=1100;wtTuneControl(0,1,0);assert(page==WHEEL_TUNE&&row==6&&!w->raceLimit);
+ wtTuneControl(0,0,1);row=1;wtTuneControl(0,1,0);assert(!w->raceLimit);
+ wtTuneControl(0,0,1);row=1;now+=1100;wtTuneControl(1,0,0);assert(!w->raceLimit);
+ wtTuneControl(0,0,1);row=1;now+=1100;wheelCut.value=1;wtTuneControl(0,1,0);assert(!w->raceLimit);wheelCut.value=0;
+ wtTuneControl(0,0,1);row=1;now+=1100;wrongDevice=1;wtTuneControl(0,1,0);assert(!w->raceLimit);wrongDevice=0;
+ w->model=WT_LINK;wtTuneControl(0,0,1);assert(page==WHEEL_TUNE&&wtRaceCap(w)==5);
+ w->model=300;wt.gain=0;wtTuneControl(0,0,1);assert(page==WHEEL_TUNE&&!wtRaceCap(w));wt.gain=5;
+ for(int n=10;n<=50;n+=5){
+  wtTuneControl(0,0,1);assert(page==WHEEL_RISK&&!row);now+=1100;row=1;wtTuneControl(0,1,0);
+  assert(page==WHEEL_TUNE&&row==6&&wt.gain==5&&wtRaceCap(w)==n);
+ }
+ wtTuneControl(0,0,1);assert(page==WHEEL_TUNE&&wtRaceCap(w)==50);
+ for(int n=45;n>=5;n-=5){wtTuneControl(0,0,-1);assert(wtRaceCap(w)==n);}
+ assert(!w->raceLimit);
+ puts("PASS Race limits, confirmation, startup cap, F8, wrong device and Link");
  page=WHEEL_TUNE;row=0;
  wtTuneControl(0,1,0);assert(page==WHEEL_GUIDE&&!guide.step&&!opened);
  wtTuneControl(0,1,0);assert(!guide.step);

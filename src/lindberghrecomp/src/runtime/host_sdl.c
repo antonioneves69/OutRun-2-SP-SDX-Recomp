@@ -1396,7 +1396,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 13 / 0.8.0-rc5-wheel13 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 13 R3 / 0.8.0-rc5-wheel13-r3 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
         if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
         break;
@@ -1867,6 +1867,27 @@ static int gl_take(void) { return SDL_GL_MakeCurrent(g_win.win, g_win.gl) == 0; 
 #endif
 static void frame_gl(void *arg);
 static void host_frame_done(void);
+
+/* The renderer may finish a frame after the arcade gzip deadline.
+ * Report load transitions and the AA backend actually in use so a
+ * missing branch can be distinguished from a display-only fault. */
+static void course_stream_log(void)
+{
+    static unsigned previous = ~0u;
+    if (rd32(GVA(0x08303cf4)) != 15) {
+        previous = ~0u;
+        return;
+    }
+    const unsigned area = GVA(0x08264540), car = GVA(0x08279da0);
+    const unsigned stage = rd32(car + 0x70);
+    const unsigned road = rd32(area), branch = rd32(area + 4);
+    const unsigned state = (stage << 2) | ((road == 18) << 1) | (branch == 18);
+    if (state == previous) return;
+    previous = state;
+    fprintf(stderr, "[course] 13-R3 f%u stage %u segment %u road %u branch %u DLAA %s\n",
+            g_frame, stage, (unsigned)rd16(car + 0x6c), road, branch,
+            dlActive() ? "active" : dlSelected() ? "requested" : "off");
+}
 
 void host_swap(void)
 {
@@ -2800,6 +2821,11 @@ static int hotd4_pause_loop(int w, int h)
             if(wtActive&&*wt.box&&(e.type==SDL_JOYDEVICEADDED||e.type==SDL_JOYDEVICEREMOVED)){
                 for(int i=0;i<2;i++)if(wtPad(g_pad[i]))wtBoxRefresh(g_pad[i]);
             }
+            if(page==WHEEL_RISK&&(e.type==SDL_JOYDEVICEREMOVED||e.type==SDL_JOYDEVICEADDED||
+               (e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)||
+               (e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_F8))){
+                wtTuneControl(1,0,0);
+            }
             if(wtBoxEvent(&e))continue;
             int select=0,back=0,move=0,delta=0,redraw=0;
             if(e.type==SDL_QUIT || (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_CLOSE)){action=MAIN_MENU;break;}
@@ -2940,7 +2966,7 @@ static int hotd4_pause_loop(int w, int h)
                 stop_motors();beforeWheelLab=draft;page=WHEEL_LAB;row=0;
             }else if(page==WHEEL_LAB&&row==12&&select){
                 page=WHEEL_TUNE;row=0;
-            }else if(page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH){
+            }else if(page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH||page==WHEEL_RISK){
                 wtTuneControl(back,select,delta);
             }else if(page==WHEEL_COMPARE){
                 if(back||(select&&(row==3||row==4))){
@@ -3167,6 +3193,7 @@ static void frame_gl(void *arg)
     or2_road_motion(inRace()&&!retry_loading(),(int)rd32(GVA(0x8279da0)+0x3ac));
     if(split_id&&g_frame%150==0&&getenv("OR2_PROBE"))fprintf(stderr,"[vs-input] f%u mask%ld gas%u\n",g_frame,pair->keys[0]|pair->keys[1],or2_axis(1));
     if(pair)InterlockedExchange(&pair->racing[split_id-1],inRace());
+    course_stream_log();
     split_log();taEnd(rd32(GVA(0x8303cf4)));driver_tick();finish_pair();if(!split_id)record_frame();
     if(pair&&pair->rate)current.refresh=pair->rate==120;
     if(pair){LONG choice=pair->syncChoice;if(choice)current.vsync=choice==2;}

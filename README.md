@@ -2,19 +2,29 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
-## Wheel Test 13 R2 · Sveakungen Arcade
+## Wheel Test 13 R3 / Optional higher force limits
+
+**Update from Wheel Test 13 or R2.** Close the game and back up your installation. Extract the contents of **SDX-Wheel-13-R3** next to your existing **Start.exe**. Keep **Local**. Run **Setup.cmd**, leave the dump field empty and choose **Upgrade** to rebuild the runtime. Check for **Wheel Test 13 R3** in the first wheel identification line in **Local/runtime.log**. Keep standard and wheel editions separate.
+
+**Safety.** Strong forces can cause injury. Secure the base and wheel, start with low driver torque and keep the hardware stop within reach. F8 cuts the game's commands only. Stop immediately for unexpected motion, lost output or driver errors. Percentages refer to requested output. Physical torque varies by device.
+
+**Compare two limits.** Enable a low limit in the launcher's wheel setup first. Drive a familiar bend, then pause and open **Drivers & feedback > FFB method & setup > Tuning & force limit > Race limit (session)**. Right requests five more percentage points. Read the warning, wait at least a second, choose **I accept the risk. Raise limit** and press Enter or A. The change applies on resume, independently of saved settings. Left lowers it back toward your saved limit. Each increase requires confirmation, up to 50% on eligible wheels. Restarting or reopening the wheel clears the override. Off stays off. Simucube Link keeps its restrictions. Menu tests stay at 5% or below.
+
+**Feedback wanted.** Keep the driver, rotation, method, boost and car unchanged. Compare steering weight in the same bend, centring on exit and vibration at the verge. Report both limits, the wheel model, method and what changed after a pause. The limit scales the whole force mix, including lighter effects. It cannot restore a missing effect or a failed device connection. Share only relevant wheel lines with private paths removed.
+
+**Standalone lab.** L requests a higher command limit after steering verification. Above 5%, release Space and confirm each step with F10 after reading the warning. K lowers or cancels. Maximum 30% on eligible devices. See [FFB-LAB.txt](FFB-LAB.txt).
+
+**Course forks.** This build also tests a change to keep course loading progressing when a frame runs late. If a road disappears, please report the fork, AA mode and relevant lines marked [course].
+
+### Sveakungen Arcade
 
 Choose **Racing → OutRun 2 → Start** to open the game menu, even while holding Shift. For setup, choose **Game Settings → Open game settings**. If the local installation needs attention, Start explains how to open settings. Outside the arcade, holding Shift while opening **Start.exe** still opens setup.
 
-**Updating from Wheel Test 13** · Close the game and back up your installation. Extract the contents of the new **SDX-Wheel-13-R2** folder into your current installation folder, alongside **Start.exe**. Keep **Local** in place. The next launch updates the version marker for a complete Wheel Test 13 installation. This launcher update keeps that build’s game runtime and requires no rebuild.
-
-**Other versions** · For an older build on this track, back up your folder, extract as above, open **Setup.cmd**, leave the dump field empty and choose **Upgrade**. Use separate folders for the regular and wheel builds.
-
-**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-13-R2/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
+**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-13-R3/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
 
 ## Wheel Test 13
 
-**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel13-r2.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
+**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel13-r3.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
 
 ### First checks
 
@@ -78,11 +88,11 @@ The second binding, **Enter / A (View in race)**, confirms menu selections. Unas
 
 This experimental build includes the RC5 Fix 3 input monitor, calibration and offline setup. It adds a way to feel corner entry and the transition to a slide through the steering spring. It estimates grip from steering, speed and the car's slide angle. The arcade game does not supply individual tyre loads here.
 
-1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel13-r2.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
+1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel13-r3.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
 2. In **Pit stop → Drivers & feedback**, choose **Physics** or **Combined**. **Original** keeps the arcade board response. Open **FFB method & setup → Tyre feel** and choose **Apply settings**.
 3. Drive the same bend with **Off** and **Medium** at similar speed. Keep the car, force limit, boost, centring strength and method the same. Compare how the wheel loads up when turning in, how the resistance changes as the car slides and how it settles when you straighten out.
 
-**Off** is the default and preserves Wheel Test 09. **Light**, **Medium** and **Strong** progressively increase the change in steering resistance. The setting affects Classic, Enhanced and Direct Drive during a race. It needs an active spring or centring response. At high centring settings Classic may have little headroom for extra resistance. The launcher's force limit still applies. Test vibration and Test spring in the menu do not demonstrate this effect.
+**Off** is the default and preserves Wheel Test 09. **Light**, **Medium** and **Strong** progressively increase the change in steering resistance. The setting affects Classic, Enhanced and Direct Drive during a race. It needs an active spring or centring response. At high centring settings Classic may have little headroom for extra resistance. The selected race limit applies. Test vibration and Test spring in the menu do not demonstrate this effect.
 
 For feedback, include the wheel model, method, force limit, boost, centring and the two Tyre feel settings you compared. The periodic `[wheel]` tyre feel lines in **Local/runtime.log** show requested spring changes before limits. They cannot measure the torque at the rim. Please omit personal paths and serial numbers.
 
@@ -238,7 +248,7 @@ To share a setup on GitHub, post only the contents of Wheel-share.txt with your 
 
 ### Logitech force feedback test
 
-When game forces are enabled, the G920 and G923 now try an explicit X direction on devices reporting exactly one force axis. Multi-axis devices keep the steering selector. The game waits until both required effects and the worker are available before requesting that driver centring be turned off. It checks for effects that go idle during playback. Forces still start disabled on new profiles. The maximum setting remains 20%.
+When game forces are enabled, the G920 and G923 now try an explicit X direction on devices reporting exactly one force axis. Multi-axis devices keep the steering selector. The game waits until both required effects and the worker are available before requesting that driver centring be turned off. It checks for effects that go idle during playback. Forces still start disabled on new profiles. The saved startup limit remains capped at 20%.
 
 To report a wheel that feels light, share only the `[wheel]` lines from Local\runtime.log after a Single Player run. The log shows the chosen axis, driver status and peak requests after the output limit. These values cannot measure the physical torque. The first test setting is 5%. F8 cuts game forces for this session.
 
