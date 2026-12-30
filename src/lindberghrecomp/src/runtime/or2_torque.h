@@ -66,7 +66,7 @@ static float wtEndStop(float position,int strength){
 static WTMix wtMix(WTFilter *f,int model,WTControl o,const WheelForces *in,
                    float pos,Uint32 now,Uint32 sample,int tune,float cap,int softwareWave){
  WTMix r={0};
- if(!wtOptionsOK(o)||!isfinite(cap)||!isfinite(in->pace)||!isfinite(in->assist)||cap<=0||cap>.5f||!isfinite(pos)||fabsf(pos)>1.001f||
+ if(!wtOptionsOK(o)||!isfinite(cap)||!isfinite(in->pace)||!isfinite(in->assist)||cap<=0||cap>1.f||!isfinite(pos)||fabsf(pos)>1.001f||
     !isfinite(in->tyre)||!isfinite(in->constant)||!isfinite(in->spring)||!isfinite(in->centre)||
     !isfinite(in->saturation)||!isfinite(in->damper)||!isfinite(in->sine)||!isfinite(in->period)){
   *f=(WTFilter){0};return r;
@@ -123,7 +123,7 @@ static WTMix wtMix(WTFilter *f,int model,WTControl o,const WheelForces *in,
  float scale=wtAmplitude(cap,fabsf(axis)+road,in->race?o.boost:0);
  r.torque=axis*scale;r.wave=road*scale;
  r.axis=r.torque;r.road=r.wave;r.centering=wtClamp(centre+lock)*scale;
- r.limited=fabsf(axis)+road>=1;
+ r.limited=fabsf(axis)+road>1.f||in->clipped;
  r.period=fmaxf(4,fminf(in->period,1000));
  if(softwareWave){
   /* 200 Hz writer. Limit the carrier to 50 Hz and keep phase continuous. */

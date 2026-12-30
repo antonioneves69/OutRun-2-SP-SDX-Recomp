@@ -31,11 +31,11 @@
 enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
 enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0xc00,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 /* Constant: + pushes right. Centre: -1 left .. 1 right. The rest: 0..1. */
-typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre,pace,assist,position;} WheelForces;
+typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre,pace,assist,position;int clipped;} WheelForces;
 static float unit(float v){return fminf(1,fmaxf(0,v));}
 #include "or2_torque.h"
 enum { WT_SAMPLES=160 };
-typedef struct {float axis,centre,road;int limit;} WTPoint;
+typedef struct {float axis,centre,road;int limit;float peak;} WTPoint;
 typedef struct {WTPoint sample[WT_SAMPLES];unsigned head,count;Uint32 stamp;} WTTrace;
 typedef struct {
  WTTrace trace;
@@ -106,7 +106,8 @@ static int wtRaceCap(const Wheel *w){
  int cap=w->raceLimit;
  if(wt.gain<=0||wt.gain>20)return 0;
  if(w->model==WT_LINK)return wt.gain==5?5:0;
- if(w->model>WT_GENERIC&&cap>wt.gain&&cap<=50&&cap%5==0)return cap;
+ if(w->model>WT_GENERIC&&cap==-1)return 0; /* session mute */
+ if(w->model>WT_GENERIC&&cap>0&&cap<=100&&cap%5==0)return cap;
  return wt.gain;
 }
 static int wtBindingAllowed(int slot){
@@ -362,13 +363,15 @@ static int wheelTune(int model,int setting){
    no measurement of physical torque. Snapshot under SDL's joystick lock. */
 static void wtPlot(Wheel *w,Uint32 now,float axis,float centre,float road,int limited){
  WTTrace *t=&w->trace;
+ /* Preserve a simultaneous peak. Separate bucket maxima can be from different ticks. */
+ float peak=unit(fabsf(axis)+road);
  if(t->count&&now-t->stamp<25){
    WTPoint *p=&t->sample[(t->head+WT_SAMPLES-1)%WT_SAMPLES];
    if(fabsf(axis)>fabsf(p->axis))p->axis=axis;
    if(fabsf(centre)>fabsf(p->centre))p->centre=centre;
-   p->road=fmaxf(p->road,road);p->limit|=limited;return;
+   p->road=fmaxf(p->road,road);p->limit|=limited;p->peak=fmaxf(p->peak,peak);return;
  }
- t->sample[t->head]=(WTPoint){axis,centre,road,limited};
+ t->sample[t->head]=(WTPoint){axis,centre,road,limited,peak};
  t->head=(t->head+1)%WT_SAMPLES;t->stamp=now;
  if(t->count<WT_SAMPLES)t->count++;
 }
@@ -484,7 +487,7 @@ static void wheelSend(int slot,const WheelForces *f,int setting){
   if(f->race){
    float cent=wtClamp(f->centre-f->position)*f->spring;
    cent=copysignf(fminf(fabsf(cent),f->saturation),cent);
-   wtPlot(w,SDL_GetTicks(),f->constant+cent,cent,f->sine,sum>=1.f);
+   wtPlot(w,SDL_GetTicks(),f->constant+cent,cent,f->sine,sum>1.f||f->clipped);
   }
   wtRecord(w,f->constant,f->sine,0,0);
   /* Report the bounded request, separately from raw physics and device
@@ -611,7 +614,7 @@ typedef struct {
  int source,race,menu,tuning,method,tyreFeel;    /* menu: car or course selection */
  int seat[2];             /* the seat each slot's wheel belongs to, -1 for none */
  int slot;                /* the driver's */
- int force,vibration,haptic[5];
+ int force,vibration,haptic[5],trim[3];
  float steering;
  Uint32 at,since;         /* this frame, and the first after a break */
  WheelCar car;
@@ -686,6 +689,15 @@ static float wtTyreCue(const WheelFrame *s,float dt,float slide,int hit){
  float gate=wtEase(.003f,.025f,steer)*(1-wtEase(12.f,23.f,slip));
  return (s->tyreFeel==4?1.f:s->tyreFeel/3.f)*gate*feel.flex;
 }
+/* Split baseline return and corner load smoothly. Both share the original
+   wheel angle, so the final force still points towards the drift target. */
+static float wtTrim(const WheelFrame *s,int i){
+ return 1.f+.1f*SDL_clamp(s->trim[i],-10,10);
+}
+static float wtBend(const WheelFrame *s){
+ float load=wtEase(.015f,.18f,fabsf(s->steering))*unit(s->car.speed/80.f);
+ return wtTrim(s,0)*(1-load)+wtTrim(s,1)*load;
+}
 static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const BoardFeel *board){
  const WheelCar *c=&s->car;float wheel=s->steering;
  WheelForces f={0};
@@ -694,7 +706,7 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
  float gearing=master*share(s->haptic[0],defaults.haptic[0]);
  float drift=share(s->haptic[1],defaults.haptic[1])*fminf(1,steer);
  float impacts=master*share(s->haptic[2],defaults.haptic[2]);
- float road=master*share(s->haptic[3],defaults.haptic[3]);
+ float road=master*share(s->haptic[3],defaults.haptic[3])*wtTrim(s,2);
  float pace=fminf(c->speed/160,1),roll=fminf(c->speed/80,1),push=0;
 
  /* An impact restarts the crash counter or makes the slide jump. */
@@ -719,6 +731,7 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
 
  float sliding=unit((fabsf(feel.slide)-4)/20);
  f.spring=steer*(.10f+.45f*powf(pace,.7f))+drift*.25f*sliding;
+ f.spring*=wtBend(s);
  f.saturation=f.spring*1.6f;
  if(sliding>0)f.centre=fminf(1,fmaxf(-1,-feel.slide/45))*.5f*fminf(drift,2);
  f.damper=steer*(.06f+.16f*(1-pace));
@@ -804,6 +817,8 @@ static WheelForces boardForces(const WheelFrame *s,const BoardFeel *b){
  float steer=share(s->force,defaults.force),master=share(s->vibration,defaults.vibration);
  int kind=b->page>=12?3:2;
  WheelForces f={0};
+ if(s->race)steer*=wtBend(s);
+ if(s->race&&kind==3)master*=wtTrim(s,2);
  f.constant=-(b->torque*steer+b->knock*master*share(s->haptic[kind],defaults.haptic[kind]));
  f.spring=b->spring*steer;f.saturation=b->saturation*steer;f.centre=b->centre;
  f.damper=b->damper*steer;f.sine=b->sine*master;f.period=b->period;
@@ -838,6 +853,7 @@ static int wheelStep(const WheelFrame *s,Uint32 now){
   if(s->race||s->source==FEEL_ORIGINAL){ /* a race's clicks are no menu's */
    feel.moves=SDL_AtomicGet(&menuMoves);feel.choices=SDL_AtomicGet(&menuChoices);
   }
+  f.clipped=fabsf(f.constant)>1||f.spring>1||f.saturation>1||f.damper>1||f.sine>1;
   f.constant=fminf(1,fmaxf(-1,f.constant))*scale;f.spring=unit(f.spring)*scale;
   f.saturation=unit(f.saturation)*scale;f.damper=unit(f.damper)*scale;f.sine=unit(f.sine)*scale;
   int tune=s->race&&s->source!=FEEL_ORIGINAL?s->tuning:1;
@@ -1108,6 +1124,7 @@ static void wheel_effects(void){
  }
  if(wtPad(g_pad[slot]))s.steering=wtSteering(g_pad[slot])/32767.f;
  s.tyreFeel=current.wheel==FEEL_ORIGINAL?0:current.tyreFeel;
+ memcpy(s.trim,current.trim,sizeof s.trim);
  s.method=current.output.method;s.tuning=current.ffbTune;s.force=current.force;s.vibration=current.vibration;memcpy(s.haptic,current.haptic,sizeof s.haptic);
  s.at=SDL_GetTicks();
  SDL_AtomicLock(&frameLock);

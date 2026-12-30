@@ -100,8 +100,9 @@ typedef struct {
  int ffbTune; /* 0 Auto, 1 Classic, 2 Centre, 3 Road, 4 Both */
  WTControl output;
  int courses,attractAudio,tyreFeel; /* 0 retains Wheel Test 09 */
+ int trim[3]; /* centre, bend, surface: signed 10% steps relative to stock */
 } ORSettings;
-enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,WHEEL_LAB,WHEEL_COMPARE,INPUT_TEST,INPUT_CAL,WHEEL_TUNE,WHEEL_GUIDE,WHEEL_GRAPH,WHEEL_RISK};
+enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,WHEEL_LAB,WHEEL_COMPARE,INPUT_TEST,INPUT_CAL,WHEEL_TUNE,WHEEL_GUIDE,WHEEL_GRAPH,WHEEL_RISK,WHEEL_BASIC};
 static const int widths[]={1280,1600,1920,2560,3200,3840,2560,3440,3840,3840,5120};
 static const int heights[]={720,900,1080,1440,1800,2160,1080,1440,1600,1080,1440};
 enum {RES_COUNT=sizeof widths/sizeof *widths};
@@ -166,6 +167,7 @@ int or2_w=3840,or2_h=2160,or2_display_w=3840,or2_display_h=2160,or2_af=16;
 float or2_bloom=1,or2_sun=1;
 static int valid_settings(const ORSettings *o){
  if(!wtOptionsOK(o->output))return 0;
+ for(int i=0;i<3;i++)if(o->trim[i]<-10||o->trim[i]>10)return 0;
  if((unsigned)o->vsync>1||(unsigned)o->ffbTune>4||(unsigned)o->tyreFeel>4)return 0;
  for(int i=0;i<4;i++)if((unsigned)o->advanced[i]>3)return 0;
  for(int i=0;i<5;i++)if((unsigned)o->haptic[i]>10)return 0;
@@ -261,6 +263,11 @@ void or2_load(void){
     if(!strncmp(line,"operator_keys=",14)){
      ORSettings candidate=o;
      if(sscanf(line+14,"%d %d",&candidate.keys[OR_TEST],&candidate.keys[OR_SERVICE])==2&&valid_settings(&candidate))o=candidate;
+     continue;
+    }
+    if(!strncmp(line,"ffb_mix=",8)){
+     ORSettings candidate=o;char tail;
+     if(sscanf(line+8,"%3d %3d %3d %c",candidate.trim,candidate.trim+1,candidate.trim+2,&tail)==3&&valid_settings(&candidate))o=candidate;
      continue;
     }
     if(!strncmp(line,"ffb_output=",11)){
@@ -364,7 +371,8 @@ static int commit_settings(void){
  fprintf(f,"scene_detail=%d %d %d %d %d\n",draft.detail[0],draft.detail[1],draft.detail[2],draft.detail[3],draft.detail[4]);
  fprintf(f,"drive_audio=%d %d %d %d %d %d\n",draft.voices,draft.haptic[0],draft.haptic[1],draft.haptic[2],draft.haptic[3],draft.haptic[4]);
  fprintf(f,"tyre_skid=%d\n",draft.skid);
- int saveMethod=wtMethodSaved||page==WHEEL_LAB||(page==FEEDBACK&&wtActive)||wtPack(draft.output);
+ fprintf(f,"ffb_mix=%d %d %d\n",draft.trim[0],draft.trim[1],draft.trim[2]);
+ int saveMethod=wtMethodSaved||page==WHEEL_BASIC||page==WHEEL_LAB||(page==FEEDBACK&&wtActive)||wtPack(draft.output);
  if(saveMethod)
   fprintf(f,"ffb_output=%d\n",wtPack(draft.output));
  fprintf(f,"wheel=%d\nffb_tune=%d\ntyre_feel=%d\n",draft.wheel,draft.ffbTune,draft.tyreFeel);
@@ -378,6 +386,7 @@ static int commit_settings(void){
   for(int j=0;j<5;j++)h|=current.haptic[j]<<(8+j*4);
   InterlockedExchange(&pair->rumble,h);
   InterlockedExchange(&pair->mix,current.music|(current.motor<<7)|(current.effects<<14)|(current.voices<<21));
+  InterlockedExchange(&pair->wheelMix,(current.trim[0]+10)|((current.trim[1]+10)<<5)|((current.trim[2]+10)<<10));
   InterlockedExchange(&pair->wheelControl,wtPack(current.output));
   InterlockedExchange(&pair->tuning,0x10000|current.sensitivity|(current.ramp<<8)|(current.skid<<17)|(current.ffbTune<<24)|(current.tyreFeel<<27));
   LONG details=0x1000;for(int i=0;i<6;i++)details|=current.detail[i]<<(2*i);
@@ -393,6 +402,8 @@ static void syncDrive(void){
  if(!pair||!pair->tuning)return;
  LONG h=pair->rumble,m=pair->mix;
  if(pair->camera)for(int j=0;j<3;j++)current.lens[j]=(pair->camera>>(4*j))&15;
+ LONG trims=pair->wheelMix;
+ for(int i=0;i<3;i++)current.trim[i]=SDL_clamp((trims>>(5*i))&31,0,20)-10;
  current.output=wtUnpack(pair->wheelControl);
  current.force=h&15;current.vibration=(h>>4)&15;current.wheel=(h>>28)&3;
  for(int j=0;j<5;j++)current.haptic[j]=(h>>(8+j*4))&15;

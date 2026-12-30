@@ -54,9 +54,16 @@ static int wtCRPKind(int vid,int pid,const char *name){
  if(pid==0x11||strstr(id,"crp2"))return 2;
  return pid==1||strstr(id,"crppedal")?1:0;
 }
+static int wtModelToken(const char *id,const char *model){
+ const char *hit=strstr(id,model);
+ if(!hit)return 0;
+ char suffix=hit[strlen(model)];
+ return suffix<'0'||suffix>'9';
+}
 static int wtIdentify(int vid,int pid,const char *name){
  if(wtCRPKind(vid,pid,name))return 0;
  char id[256];wtNameKey(id,sizeof id,name);
+ if(strstr(id,"buttonbox")||strstr(id,"buttonpanel")||strstr(id,"racingadapter")||strstr(id,"dashboard"))return 0;
  if(strstr(id,"pedal")||strstr(id,"shifter")||strstr(id,"handbrake")||strstr(id,"gearshift"))return 0;
  /* USB Link can be a hub for accessories. This ID alone never enables output. */
  if(vid==0x16d0&&pid==0x0d66)return WT_LINK;
@@ -77,14 +84,14 @@ static int wtIdentify(int vid,int pid,const char *name){
    const char *suffix=strstr(r3,"r3")+2;
    if(*suffix<'0'||*suffix>'9')return WT_R3;
  }
- if(strstr(id,"mozar5"))return 5;
- if(strstr(id,"mozar9"))return 9;
+ if(wtModelToken(id,"mozar5"))return 5;
+ if(wtModelToken(id,"mozar9"))return 9;
  if((vid==0xeb7&&pid==0x20)||strstr(id,"csldd")||strstr(id,"gtddpro"))return WT_FANATEC;
  if(vid==0x044f){
    if(pid==0xb696||strstr(id,"t248"))return 248;
    if(pid==0xb677||strstr(id,"t150"))return 150;
    if(pid==0xb67f||strstr(id,"tmx"))return WT_TMX;
-   if(pid!=0xb65d&&strstr(id,"t300"))return 300;
+   if(pid!=0xb65d&&wtModelToken(id,"t300"))return 300;
  }
  if(vid==0x046d){
    /* C275 is the startup personality and C274 is console mode.
@@ -106,9 +113,14 @@ static int wtIdentify(int vid,int pid,const char *name){
   if(pid==0xc261||pid==0xc262)return 920;
   if(pid==0xc266||pid==0xc267||pid==0xc26d||pid==0xc26e)return 923;
  }
- const char *s=name;
- if(!s||(vid!=0x046d&&!strstr(s,"Logitech")))return 0;
- return strstr(s,"G923")?923:strstr(s,"G920")?920:strstr(s,"G29")?29:0;
+ /* Name-only hints are for calibration. Require a hardware match for output. */
+ if(vid==0x044f||strstr(id,"thrustmaster")){
+  if(pid!=0xb65d&&wtModelToken(id,"t300"))return 300;
+  if(wtModelToken(id,"t248"))return 248;
+  if(wtModelToken(id,"t150"))return 150;
+ }
+ if(vid!=0x046d&&!strstr(id,"logitech"))return 0;
+ return wtModelToken(id,"g923")?923:wtModelToken(id,"g920")?920:wtModelToken(id,"g29")?29:0;
 }
 /* Shared by the launcher and the game. A partial product name can offer
    calibration but cannot grant output to an unrecognised USB device. */
@@ -119,7 +131,7 @@ static int wtOutputModel(int vid,int pid,const char *name){
  if(model==WT_R3)return vid==0x346e&&pid==5?model:0;
  if(model==WT_RS50)return vid==0x046d&&(pid==0xc276||pid==0xc272)?model:0;
  if(model==WT_R12)return vid==0x346e&&(pid==6||pid==0x16||pid==0x1c)?model:0;
- return model;
+ return model&&wtIdentify(vid,pid,NULL)==model?model:0;
 }
 /* A combined R3 can include accessory words in its product string.
    Only recognise a rejected name on the actual R3 USB port with the

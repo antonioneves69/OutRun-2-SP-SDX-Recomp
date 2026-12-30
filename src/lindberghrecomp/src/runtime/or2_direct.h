@@ -124,7 +124,7 @@ static int wtDIAxis(WTNative *n,int *raw){
 /* Signed game convention is positive right. Never silently retry with an
    indefinite duration or switch to a different device after a failed write. */
 static int wtDIWrite(WTNative *n,float request,int limit,Uint32 now){
- if(!n->effect||!isfinite(request)||limit<0||limit>50)return 0;
+ if(!n->effect||!isfinite(request)||limit<0||limit>100)return 0;
  int cap=limit*100;
  LONG level=(LONG)(fmaxf(-1.f,fminf(1.f,request))*10000.f);
  if(level>cap)level=cap;

@@ -1,4 +1,4 @@
-OUTRUN 2 SP SDX    /    TESTE DE VOLANTE 13
+OUTRUN 2 SP SDX    /    TESTE DE VOLANTE 14
 Logitech G923 • G920 • G29    /    Windows x64
 
 Teste de pausa no G923
@@ -14,7 +14,7 @@ Novidades da versão 09
    O G923 usa Enhanced se ainda não houver um método salvo.
    Depois de calibrar, M carrega a sugestão de botões e B permite
    mapear manualmente. Confira os botões e salve com Enter.
-   Na pausa, abra Drivers & feedback → FFB method & setup.
+   Na pausa, abra Wheel FFB & drivers → Advanced.
    A linha dourada mostra o método aplicado. Em Compare methods,
    escolha com as setas e selecione Test spring ou Test vibration.
    A tabela mostra a resposta do driver. Verifique a força no volante.

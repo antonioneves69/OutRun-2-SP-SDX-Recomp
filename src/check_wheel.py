@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 13 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 14 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -247,17 +247,17 @@ static void outputTests(void){
  wtDIEnumerate(&dev,&m);wtDIEnumerate(&dev,&m);assert(m.matches==2);
  WheelForces in={.spring=.55f,.saturation=.9f,.period=45};
  Wheel *w;
- for(int method=0;method<3;method++)for(int cap=5;cap<=50;cap+=5)for(int race=0;race<=1;race++){
+ for(int method=0;method<3;method++)for(int cap=0;cap<=100;cap+=5)for(int race=0;race<=1;race++){
   WheelForces high={.race=race,.constant=1,.period=45};
   w=method==WT_DIRECT?native(1):reset(300,5,1);
-  w->control.method=method;w->raceLimit=cap;
+  w->control.method=method;w->raceLimit=cap?cap:-1;written=0;
   if(method==WT_CLASSIC)wheelSend(0,&high,0);
   else wtMixSend(0,&high,0,0,now);
   float sent=method==WT_DIRECT?abs(written)/10000.f:abs(captured[0].constant.level)/32767.f;
   assert(fabsf(sent-(race?cap:5)*.01f)<.00015f);
   wheelStop();
  }
- puts("PASS 60 race / non-race caps across Classic, Enhanced, DirectInput");
+ puts("PASS 126 race / non-race caps across Classic, Enhanced, DirectInput");
  w=native(1);
  wtMixSend(0,&in,4,.10f,now);assert(written>0&&written<=500&&w->driver==1&&readStatus==1);
  now+=10;wtMixSend(0,&in,4,-.10f,now);assert(written<0&&written>=-500&&readStatus==1);
@@ -267,7 +267,7 @@ static void outputTests(void){
  assert(wtDIWrite(&w->native,-1,20,now)&&written==2000);
  assert(wtDIWrite(&w->native,1,50,now)&&written==-5000);
  wtHalt(w);assert(!written);
- assert(!wtDIWrite(&w->native,NAN,5,now)&&!wtDIWrite(&w->native,.01f,55,now));
+ assert(!wtDIWrite(&w->native,NAN,5,now)&&!wtDIWrite(&w->native,.01f,101,now));
  writeFail=1;wtMixSend(0,&in,4,.1f,now);assert(wheelCut.value&&w->driver==-2&&!written);
  w=native(1);wtMixSend(0,&in,4,.1f,now);stopFail=1;w->native.device=NULL;wtHalt(w);
  assert(w->pending&&wheelCut.value);stopFail=0;wtRetryStops();assert(!written&&!w->pending);
@@ -749,14 +749,54 @@ static void wt11Tests(void){
  wtTuneControl(0,0,1);row=1;now+=1100;wrongDevice=1;wtTuneControl(0,1,0);assert(!w->raceLimit);wrongDevice=0;
  w->model=WT_LINK;wtTuneControl(0,0,1);assert(page==WHEEL_TUNE&&wtRaceCap(w)==5);
  w->model=300;wt.gain=0;wtTuneControl(0,0,1);assert(page==WHEEL_TUNE&&!wtRaceCap(w));wt.gain=5;
- for(int n=10;n<=50;n+=5){
+ for(int n=10;n<=100;n+=5){
   wtTuneControl(0,0,1);assert(page==WHEEL_RISK&&!row);now+=1100;row=1;wtTuneControl(0,1,0);
   assert(page==WHEEL_TUNE&&row==6&&wt.gain==5&&wtRaceCap(w)==n);
  }
- wtTuneControl(0,0,1);assert(page==WHEEL_TUNE&&wtRaceCap(w)==50);
- for(int n=45;n>=5;n-=5){wtTuneControl(0,0,-1);assert(wtRaceCap(w)==n);}
+ wtTuneControl(0,0,1);assert(page==WHEEL_TUNE&&wtRaceCap(w)==100);
+ for(int n=95;n>=5;n-=5){wtTuneControl(0,0,-1);assert(wtRaceCap(w)==n);}
  assert(!w->raceLimit);
  puts("PASS Race limits, confirmation, startup cap, F8, wrong device and Link");
+ page=WHEEL_BASIC;row=0;
+ wtTuneControl(0,0,-1);assert(!wtRaceCap(w)&&wt.gain==5);
+ wtTuneControl(0,0,1);foreground=0;row=1;now+=1100;wtTuneControl(0,1,0);
+ assert(page==WHEEL_BASIC&&!row&&!wtRaceCap(w));foreground=1;
+ for(int n=5;n<=100;n+=5){
+   wtTuneControl(0,0,1);assert(page==WHEEL_RISK&&!row);row=1;now+=1010;
+   wtTuneControl(0,1,0);assert(page==WHEEL_BASIC&&!row&&wtRaceCap(w)==n);
+ }
+ for(int i=1;i<=3;i++){
+  row=i;for(int n=0;n<15;n++)wtTuneControl(0,0,1);assert(draft.trim[i-1]==10);
+  for(int n=0;n<30;n++)wtTuneControl(0,0,-1);
+  assert(draft.trim[i-1]==-10&&!current.trim[i-1]);
+  draft.trim[i-1]=0;
+ }
+ row=4;wtTuneControl(0,1,0);assert(page==WHEEL_GRAPH);
+ wtTuneControl(1,0,0);assert(page==WHEEL_BASIC&&row==4);
+ row=5;wtTuneControl(0,1,0);assert(page==WHEEL_LAB&&!row);
+ w->raceLimit=0;
+ assert(wtRaceCap(w)==5);
+ WheelFrame mix={.force=6,.vibration=7,.haptic={7,6,9,5,5},.race=1,.method=1,.car={.speed=160,.left=GROUND_KERB}};
+ memset(&feel,0,sizeof feel);
+ WheelForces stockMix=raceForces(&mix,now,.01f,NULL);
+ mix.trim[0]=-10;WheelForces straight=raceForces(&mix,now,.01f,NULL);
+ assert(stockMix.spring>0&&straight.spring==0&&straight.sine==stockMix.sine);
+ mix.steering=.25f;WheelForces corner=raceForces(&mix,now,.01f,NULL);
+ assert(corner.spring==stockMix.spring);
+ mix.trim[1]=-10;assert(!raceForces(&mix,now,.01f,NULL).spring);
+ mix.trim[1]=0;mix.trim[2]=-10;WheelForces quiet=raceForces(&mix,now,.01f,NULL);
+ assert(quiet.spring==corner.spring&&!quiet.sine&&corner.sine>0);
+ WTFilter filter={0};WheelForces loud={.race=1,.constant=.9f,.sine=.7f,.period=30};
+ for(int cap=0;cap<=100;cap+=5)for(int sw=0;sw<=1;sw++)for(int i=0;i<100;i++){
+   WTMix r=wtMix(&filter,300,draft.output,&loud,0,now,now,0,.01f*cap,sw);
+   assert(fabsf(r.torque)+r.wave<=cap*.01f+.00001f);
+   assert(!cap||r.limited);now+=5;
+ }
+ assert(!wtMix(&filter,300,draft.output,&loud,0,now,now,0,1.01f,0).torque);
+ assert(wtIdentify(0,0,"logitech G-923 wheel")==923&&!wtOutputModel(0,0,"logitech G-923 wheel"));
+ assert(!wtIdentify(0,0,"Logitech G2900")&&!wtOutputModel(0x044f,0xff,"T300"));
+ assert(!wtIdentify(0x346e,5,"MOZA R3 Button Box"));
+ puts("PASS WT14 Basic, focus, mute, 100%, isolated channels, clipping and ID rules");
  page=WHEEL_TUNE;row=0;
  wtTuneControl(0,1,0);assert(page==WHEEL_GUIDE&&!guide.step&&!opened);
  wtTuneControl(0,1,0);assert(!guide.step);
@@ -778,6 +818,9 @@ static void wt11Tests(void){
  for(int i=0;i<200;i++)wtPlot(w,25*i,i,-i,0,0);
  wtPlot(w,4990,0,0,.03f,1);
  WTTrace t=wtSnapshot(0);assert(t.count==160&&wtHistory(&t,0).axis==40&&wtHistory(&t,159).axis==199&&wtHistory(&t,159).limit&&wtHistory(&t,159).road==.03f);
+ int clipped=0;w->trace=(WTTrace){0};
+ wtPlot(w,100,.42f,0,.01f,0);wtPlot(w,105,0,0,.30f,1);wtPlot(w,130,.05f,0,0,0);
+ assert(fabsf(wtGraphPeak(&w->trace,&clipped)-.43f)<.00001f&&clipped==1);
  puts("PASS WT11: guide, explicit preview, cancellation, draft, graph controls and history wrap");
  w=native(1);WTNative *di=&w->native;di->continuous=1;di->renewMs=50;
  for(unsigned i=0;i<1000;i+=5)assert(wtDIWrite(di,.02f,5,0xffffff00u+i));

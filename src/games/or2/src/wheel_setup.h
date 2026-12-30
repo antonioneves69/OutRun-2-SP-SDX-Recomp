@@ -16,7 +16,7 @@ static void wtReport(int selected, SDL_Joystick *js){
  if(!f)return;
  SDL_version version;SDL_GetVersion(&version);
  int count=SDL_NumJoysticks();
- fprintf(f,"SDX Wheel Test 13 R4 / SDL %u.%u.%u / devices=%d\n",
+ fprintf(f,"SDX Wheel Test 14 / SDL %u.%u.%u / devices=%d\n",
    version.major,version.minor,version.patch,count);
  for(int i=0;i<count;i++){
    fprintf(f,"Device %d VID=%04x PID=%04x model=%d gamepad=%d%s\n",i,
@@ -39,13 +39,22 @@ static void wtReport(int selected, SDL_Joystick *js){
  fclose(f);
 }
 static int wtFind(void){
- for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)&&wtModel(i)!=WT_LINK)return i;
- /* Link accessories also expose axes. Require explicit Tab selection once. */
+ /* USB enumeration order can change at boot. Prefer a calibrated base,
+    then a known base, then input-only candidates. Never select a bare Link. */
+ int pick=-1,best=0;
  for(int i=0;i<SDL_NumJoysticks();i++){
+   if(wtShifter(i)||wtCRP(i))continue;
    char g[33];WTProfile p;wtDeviceGuid(i,g);
-   if(!wtShifter(i)&&!wtCRP(i)&&wtLoad(g,&p))return i;
+   int saved=wtLoad(g,&p),model=wtModel(i);
+   if(!saved&&(!model||model==WT_LINK))continue;
+   SDL_Joystick *js=SDL_JoystickOpen(i);if(!js)continue;
+   int axes=SDL_JoystickNumAxes(js);
+   SDL_JoystickClose(js);
+   if(axes<=0||axes>WT_AXES)continue;
+   int score=(wtCanForce(i)?4:0)+(saved&&p.steer>=0&&p.steer<axes?2:0)+!!model;
+   if(score>best){best=score;pick=i;}
  }
- return -1;
+ return pick;
 }
 static void wtStart(WTDraft *d,int n){
  memset(d,0,sizeof *d);
@@ -216,7 +225,7 @@ static void wtTuneDraw(HDC dc,WTDraft *d){
    label(dc,439,y+5,18,0,on?NAVY:ICE,i==5&&!v[i]?(d->noForce?L"Unavailable":L"<   Off   >"):text);
  }
  fit(dc,86,553,18,478,ICE,d->line==0?L"50% reaches full lock in half the calibrated travel.":
-   d->line==5?(d->noForce?wtBlocked(d):p->gain?L"20% max. F8 stops game FFB until restart.":L"Game FFB off. Driver spring may still be felt."):L"Use the live meters to check your changes.");
+   d->line==5?(d->noForce?wtBlocked(d):p->gain?L"Startup only. Pause > Wheel FFB for race limits.":L"Game FFB off. Driver spring may still be felt."):L"Use the live meters to check your changes.");
 }
 /* The exchange file is one plain-text slot. It carries no path, device GUID,
    force enable bit or serial. Keep locally paired devices on import. */

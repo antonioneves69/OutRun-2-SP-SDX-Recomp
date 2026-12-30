@@ -158,7 +158,7 @@ sealed class Setup:Form {
  void UpdateButtons(){
   bool ok=Kit.Ready;
   play.Enabled=bench.Enabled=ok;
-  install.Text=ok||File.Exists(Kit.Installer)&&File.ReadAllText(Kit.Installer)==Kit.Version?"Rebuild":File.Exists(Kit.Ini)?"Upgrade":"Build & install";
+  install.Text=ok||File.Exists(Kit.Installer)&&File.ReadAllText(Kit.Installer)==Kit.Version?"Rebuild":File.Exists(Path.Combine(Kit.Game,"Jennifer_VGA"))?"Upgrade":"Build & install";
   restore.Enabled=Directory.Exists(Kit.Backup);
   if(File.Exists(Path.Combine(Kit.Game,"Jennifer_VGA")))step.Text="01    LOCAL COPY     /     LEAVE BLANK TO REUSE";
  }

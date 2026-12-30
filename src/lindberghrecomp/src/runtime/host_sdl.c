@@ -1404,7 +1404,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 13 R4 / 0.8.0-rc5-wheel13-r4 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 14 / 0.8.0-rc5-wheel14 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
         if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
         break;
@@ -1911,7 +1911,7 @@ static void course_stream_log(void)
     if (state == previous) return;
     previous = state;
     fprintf(stderr, "[course] %s P%d f%u stage %u segment %u road %u branch %u DLAA %s late %u extra %u\n",
-            "13-R4", split_id ? split_id : 1, g_frame, stage, (unsigned)rd16(car + 0x6c), road, branch,
+            "14", split_id ? split_id : 1, g_frame, stage, (unsigned)rd16(car + 0x6c), road, branch,
             dlActive() ? "active" : dlSelected() ? "requested" : "off", courseLate, courseBudget);
 }
 
@@ -2808,6 +2808,7 @@ static int hotd4_pause_loop(int w, int h)
         const char *test=getenv("OR2_PROBE")?getenv("OR2_UI_SCRIPT"):NULL;
         static int visit; if(visit++||page==RESCUE)test=NULL;
         ORSettings beforeWheelLab=current;
+        int basicFromHome=0;
         Uint32 wheelDraw=0;
         int stick=0,horiz=0;LONG shownLost=lostPads();
         for(;;){
@@ -2924,7 +2925,7 @@ static int hotd4_pause_loop(int w, int h)
             }else if(e.type==SDL_CONTROLLERAXISMOTION && (e.caxis.axis==SDL_CONTROLLER_AXIS_LEFTY||e.caxis.axis==SDL_CONTROLLER_AXIS_LEFTX)){
                 if(page==INPUT_CAL||page==INPUT_TEST)continue;
                 /* A spring test moves the steering axis. It must not change a menu option. */
-                if(wtActive&&(page==ARCADE||page==FEEDBACK||page==WHEEL_LAB||page==WHEEL_COMPARE||page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH)){
+                if(wtActive&&(page==ARCADE||page==FEEDBACK||page==WHEEL_BASIC||page==WHEEL_LAB||page==WHEEL_COMPARE||page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH||page==WHEEL_RISK)){
                     SDL_GameController *source=SDL_GameControllerFromInstanceID(e.caxis.which);
                     if(wtPad(source))continue;
                 }
@@ -2980,6 +2981,9 @@ static int hotd4_pause_loop(int w, int h)
                 else if(row==1&&(select||delta))draft.vsync^=1;
                 else if(row==2&&(select||delta))benchWindow=(benchWindow+3+(delta?delta:1))%3;
                 else if(row==3&&select){InterlockedIncrement(&pair->resetStats);benchWindow=0;page=HOME;row=0;draft=current;}
+            }else if(page==HOME&&select&&wtActive&&row==canRetry+(split_id?3:4)){
+                quitRow=row;draft=beforeWheelLab=current;basicFromHome=1;
+                stop_motors();page=WHEEL_BASIC;row=0;
             }else if(split_id&&page==HOME&&select&&row-canRetry>=3&&row-canRetry<=5){
                 quitRow=row;
                 page=row-canRetry==3?FEEDBACK:row-canRetry==4?MIXER:RADIO;
@@ -2989,7 +2993,13 @@ static int hotd4_pause_loop(int w, int h)
                 if(back||(select&&row==0))break;
                 if(select){quitRow=row;returnChoice=row==7+canRetry&&canReturn;page=QUIT_GAME;row=0;}
             }else if(page==FEEDBACK&&row==13&&select){
-                stop_motors();beforeWheelLab=draft;page=WHEEL_LAB;row=0;
+                stop_motors();beforeWheelLab=draft;basicFromHome=0;page=WHEEL_BASIC;row=0;
+            }else if(page==WHEEL_BASIC&&back){
+                draft=beforeWheelLab;page=basicFromHome?HOME:FEEDBACK;row=basicFromHome?quitRow:13;
+            }else if(page==WHEEL_BASIC&&row==6&&select){
+                page=FEEDBACK;row=1;
+            }else if(page==WHEEL_BASIC&&row<6){
+                wtTuneControl(back,select,delta);
             }else if(page==WHEEL_LAB&&row==12&&select){
                 page=WHEEL_TUNE;row=0;
             }else if(page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH||page==WHEEL_RISK){
@@ -3007,7 +3017,7 @@ static int hotd4_pause_loop(int w, int h)
             }else if(page==WHEEL_LAB&&row==11&&select){
                 wtCompareBegin();page=WHEEL_COMPARE;row=0;
             }else if(page==WHEEL_LAB&&back){
-                draft=beforeWheelLab;page=FEEDBACK;row=13;
+                page=WHEEL_BASIC;row=5;
             }else if(page==COAST&&row==13&&select){
                 entryTAA=draft.advanced[2];page=ADVANCED;row=0;
             }else if(page==ADVANCED&&row==4&&select){
@@ -3038,7 +3048,7 @@ static int hotd4_pause_loop(int w, int h)
             }else if(select && row==or_count()-1){
                 stop_motors();if(!commit_settings())saveError=1;
                 else{
-                  if(page==FEEDBACK||page==WHEEL_LAB){
+                  if(page==FEEDBACK||page==WHEEL_BASIC||page==WHEEL_LAB){
                    wtApplyMethod(1);
                    fprintf(stderr,"[wheel] centring strength %d%% / requested output %d / ready %d\n",
                        wtReturnPercent(current.output),current.output.method,wheelReady(pad_slot(driver_id())));
@@ -3049,7 +3059,7 @@ static int hotd4_pause_loop(int w, int h)
                   }
                   if(current.refresh){checkOutput();flowInit();}
                   glProgramEnvParameter4fARB(GL_FRAGMENT_PROGRAM_ARB,31,or2_bloom,0,0,0);
-                  page=((page==VIDEO||page==ARCADE)&&pending())||((page==FEEDBACK||page==WHEEL_LAB)&&!split_id&&wheelPending())?RELOAD:HOME;row=0;
+                  page=((page==VIDEO||page==ARCADE)&&pending())||((page==FEEDBACK||page==WHEEL_BASIC||page==WHEEL_LAB)&&!split_id&&wheelPending())?RELOAD:HOME;row=0;
                 }
             }else if(select && row==or_count()-2){
                 if(page==DETAIL)memset(draft.detail,0,sizeof draft.detail);
@@ -3058,6 +3068,7 @@ static int hotd4_pause_loop(int w, int h)
                 if(page==VIDEO){draft.resolution=defaults.resolution;draft.bloom=draft.sun=10;selectAA(raceAA(&defaults));draft.af=4;draft.reflect=2;draft.display=defaults.display;draft.refresh=0;draft.vsync=defaults.vsync;}
                 if(page==ARCADE){draft.freeplay=defaults.freeplay;draft.level=defaults.level;draft.bonus=0;draft.region=defaults.region;draft.autoskip=defaults.autoskip;draft.courses=draft.attractAudio=0;}
                 if(page==MIXER){draft.music=draft.motor=draft.voices=draft.effects=draft.skid=draft.sensitivity=100;draft.ramp=defaults.ramp;}
+                if(page==WHEEL_BASIC||page==FEEDBACK)memset(draft.trim,0,sizeof draft.trim);
                 if(page==WHEEL_LAB){
                  draft.output=defaults.output;draft.force=defaults.force;draft.vibration=defaults.vibration;
                  draft.haptic[2]=defaults.haptic[2];draft.haptic[3]=defaults.haptic[3];draft.tyreFeel=defaults.tyreFeel;

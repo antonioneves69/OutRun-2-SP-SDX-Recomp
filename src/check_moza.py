@@ -85,6 +85,7 @@ static void simulate(int baseID,int pedalID){
  d.p.keys[4]=33;
  wtCycleOutput(&d);assert(d.p.gain==5);
  assert(wtCanForce(wi)&&!wtCanForce(pi));
+ assert(wtFind()==wi); /* ignore CRP2 even if enumerated first */
  assert(wtSaveAt(guid,&d.p,0)&&wtInstall(guid,&d.p));
  SDL_GameController *pad=SDL_GameControllerOpen(wi);
  assert(wt.gain==5);assert(pad&&wtPad(pad)&&!wtIndex(pi)&&wtIndex(wi));
@@ -471,6 +472,9 @@ int main(void){
   SDL_Quit();return 2;
  }
  wcscpy(localRoot.path,L".");
+ int hint=attachVID(0x1234,0x1111,"Logitech G-923",1);
+ int other=attachVID(0x044f,0xb66e,"Thrustmaster T300 RS",1);
+ assert(wtModel(hint)==923&&!wtCanForce(hint)&&wtFind()==other);
  int kd=attachVID(0x10f5,0x7130,"VelocityOne Race KD3",1);
  assert(wtModel(kd)==WT_KD3&&wtCanForce(kd));
  char kdGuid[33];wtDeviceGuid(kd,kdGuid);WTDraft kdSlots[WT_SLOTS],kdDraft;
@@ -478,6 +482,12 @@ int main(void){
  assert(kdDraft.model==WT_KD3&&!kdDraft.p.gain);
  SDL_Joystick *kdStick=SDL_JoystickOpen(kd);assert(kdStick);calibrate(&kdDraft,kdStick,NULL);
  wtCycleOutput(&kdDraft);assert(kdDraft.p.gain==5);
+ char savedPath[1024];assert(wtPath(savedPath,kdGuid));
+ assert(wtSaveAt(kdGuid,&kdDraft.p,0)&&wtFind()==kd);
+ assert(!remove(savedPath));
+ assert(!SDL_JoystickDetachVirtual(other));assert(!SDL_JoystickDetachVirtual(hint));
+ kd=wtFindGuid(kdGuid);assert(kd>=0&&wtFind()==kd);
+ puts("PASS WT14 priority: calibrated KD3 over T300 over unverified name");
  int kdDup=attachVID(0x10f5,0x7130,"VelocityOne Race KD3 second",1);
  assert(!wtCanForce(kd)&&!wtCanForce(kdDup));
  assert(!SDL_JoystickDetachVirtual(kdDup));

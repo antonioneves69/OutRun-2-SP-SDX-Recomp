@@ -1,5 +1,17 @@
-OUTRUN 2 SP SDX     /     RATTEST 13
-Windows x64, experimentell version baserad på Wheel Test 12.1.
+OUTRUN 2 SP SDX     /     RATTEST 14
+Windows x64, experimentell version baserad på Wheel Test 13 R4.
+
+NYTT I RATTEST 14
+Med aktiv ratt öppnar Paus → Wheel FFB & drivers den enkla menyn.
+Race strength gäller bara lopp. Höger begär fem procentenheter till.
+Läs varningen och bekräfta varje höjning separat. Vänster sänker.
+En godkänd ratt kan nå 100 % av kommandot. Börja lågt. Starka krafter
+kan skada dig. Ha nödstoppet nära. F8 stoppar spelets krafter.
+Simucube Link har kvar 5 %. Ny anslutning återställer startgränsen.
+Centring, Corner resistance och Road effects justerar mixen var för sig.
+100 % motsvarar tidigare mix. Apply settings sparar mixen.
+Force graph visar toppar och klippning i spelets signal.
+Advanced öppnar metodval, finjustering och tester.
 
 KOM IGÅNG
 • Packa upp i en ny skrivbar mapp. Håll testet separat från RC4.
@@ -11,7 +23,7 @@ KOM IGÅNG
 • Håll Shift vid start för att välja skärm och grafik. Testversionen
   börjar i 1080p och 60 Hz. Guidens XInput-rutor gäller handkontroller.
 
-NYTT I RATTEST 13
+NYTT I RATTEST 14
 - Starta Scan-Inputs.cmd utan motortest. Välj ratt med Tab, vrid den
   lite och prova pedalerna var för sig. S sparar en lokal rapport.
 - KD3 och MOZA R3 använder Enhanced om ingen metod redan sparats.
@@ -45,9 +57,9 @@ vy i loppet. Lediga POV-riktningar upp och ned kan användas i menyerna
 
 KALIBRERING OCH KRAFTGRAF
 • Kalibrera först axlarna med W i startprogrammet och med FFB av.
-  Välj Physics eller Combined i Drivers & feedback. Öppna FFB method
-  & setup, välj Enhanced eller Direct Drive och gå till Calibration
-  & live graph. F8 stänger av spelets rattkrafter för hela sessionen.
+  Välj Physics eller Combined i Drivers & feedback. Öppna Wheel FFB / Basic
+  → Advanced, välj Enhanced eller Direct Drive och gå till Tuning
+  & force limit. F8 stänger av spelets rattkrafter för hela sessionen.
 • Välj Calibration wizard. Bekräfta mittläget, sedan 90° åt vänster
   och 90° åt höger från mitten. Kontrollera resultatet mot drivrutinen.
   Guiden uppskattar hela rattutslaget och lämnar drivrutinen orörd.
@@ -76,7 +88,7 @@ TIDIGARE RATTFUNKTIONER
 • T300RS, G29, G920, G923 och RS50 har knappförslag för kända enheter.
   Efter kalibrering laddar M förslaget. B ger manuell mappning.
   Kontrollera knapparna på din ratt och spara med Enter.
-• Pausa och välj Drivers & feedback → FFB method & setup.
+• Pausa och välj Wheel FFB & drivers → Advanced.
   Den gula raden visar tillämpad metod och rattstatus.
   Prova Centring strength på 100 och 125 % i samma kurva.
   Reglaget går från 50 till 200 % och påverkar bara centreringen i loppet.
@@ -91,7 +103,7 @@ TIDIGARE RATTFUNKTIONER
 • Välj PC-läge på Logitech RS50 eller MOZA R12 före start. Tryck W.
   Välj basen med Tab, separata pedaler med J och växelspak med K.
   Granska enheterna i Local\Wheel-check.txt om F inte ger 5 %.
-• Öppna Drivers & feedback → FFB method & setup i pausmenyn.
+• Öppna Wheel FFB & drivers → Advanced i pausmenyn.
   Classic behåller tidigare rattkänsla. Enhanced beräknar fjädern
   i spelet. Direct Drive använder DirectInput för en samlad kraft.
 • Om styrningen känns svag, prova FFB boost på 125 % i samma kurva.
