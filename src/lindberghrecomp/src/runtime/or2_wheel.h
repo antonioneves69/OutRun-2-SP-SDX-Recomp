@@ -1113,7 +1113,7 @@ static void wheel_effects(void){
   unsigned car=GVA(0x8279da0);
   WheelCar c={(float)(int32_t)rd32(car+0x3ac),rdss(car+0x3d4)*10,rdss(car+0x3e4),
    (int16_t)rd16(car+0x172)*(360.f/65536),(int32_t)rd32(car+0x3c0),rd8(car+0x43b),
-   rd32(car+0x460)!=0,rd32(car+0x404),rd32(car+0x408)};
+   (rd8(car+6)&2)!=0,rd32(car+0x404),rd32(car+0x408)};
   if(!(c.speed>=0&&c.speed<600)||!(c.revs>=0&&c.revs<20000)){
    static int reported;
    if(!reported){fprintf(stderr,"[wheel] invalid speed %.1f or revs %.1f, suspending forces\n",c.speed,c.revs);reported=1;}
