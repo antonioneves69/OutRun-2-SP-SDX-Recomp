@@ -193,8 +193,52 @@ static int wtMatch(int ix,const char *s){
  if(!*s)return 0;
  char guid[33];wtDeviceGuid(ix,guid);return !strcmp(guid,s);
 }
+/* One USB wheel can expose several game controller collections with the same
+   IDs. Fanatec 0eb7:0020 has two: the wheel, and one for peripherals such
+   as a shifter, load cell pedals or handbrake. Windows names them
+   \\?\HID#VID_x&PID_y&ColNN#<parent>&<index>#{guid}. Only treat two entries as
+   one wheel if everything except the collection and index matches. Any other
+   path format, and a second physical wheel, still counts as a duplicate. */
+static int wtSameUsb(const char *a,const char *b){
+ const char *s[2]={a,b},*inst[2];size_t head[2],parent[2];
+ for(int i=0;i<2;i++){
+  if(!s[i]||SDL_strncasecmp(s[i],"\\\\?\\hid#",8))return 0;
+  const char *mid=strchr(s[i]+8,'#');if(!mid)return 0;
+  const char *col=SDL_strcasestr(s[i],"&col");if(!col||col>mid)return 0;
+  const char *end=strchr(mid+1,'#');if(!end)return 0;
+  const char *cut=end;while(cut>mid+1&&*cut!='&')cut--;
+  if(cut<=mid+1)return 0;
+  head[i]=col-s[i];inst[i]=mid+1;parent[i]=cut-inst[i];
+ }
+ return SDL_strcasecmp(a,b)&&head[0]==head[1]&&!SDL_strncasecmp(a,b,head[0])&&
+        parent[0]==parent[1]&&!SDL_strncasecmp(inst[0],inst[1],parent[0]);
+}
+/* Another entry of the same physical wheel. */
+static int wtSibling(int ix,int j){
+ if(ix==j||ix<0||j<0||SDL_JoystickGetDeviceVendor(ix)!=SDL_JoystickGetDeviceVendor(j)||
+    SDL_JoystickGetDeviceProduct(ix)!=SDL_JoystickGetDeviceProduct(j))return 0;
+ return wtSameUsb(SDL_JoystickPathForIndex(ix),SDL_JoystickPathForIndex(j));
+}
+static int wtHasSibling(int ix){
+ for(int j=0;j<SDL_NumJoysticks();j++)if(wtSibling(ix,j))return 1;
+ return 0;
+}
+/* HID collection number, 1 to 255. The only part of the path that tells the
+   entries of one wheel apart and stays the same on every USB port. */
+static int wtCollection(int ix){
+ const char *path=SDL_JoystickPathForIndex(ix),*col=path?SDL_strcasestr(path,"&col"):NULL;
+ return col?(int)strtol(col+4,NULL,16)&255:0;
+}
+static int wtEntry; /* collection chosen in Wheel setup for the active wheel */
+/* An entry of the active wheel that was not the one chosen in Wheel setup.
+   It has the same GUID, so it must never take a player slot. */
+static int wtSpare(int ix){
+ if(!wtActive||!wtEntry||!wtMatch(ix,wtGuid)||wtCollection(ix)==wtEntry)return 0;
+ for(int j=0;j<SDL_NumJoysticks();j++)if(wtSibling(ix,j)&&wtCollection(j)==wtEntry)return 1;
+ return 0;
+}
 static int wtPeripheral(int ix){
- return wtShifter(ix)||wtCRP(ix)||(wtActive&&(wtMatch(ix,wt.pedals)||wtMatch(ix,wt.shifter)||wtMatch(ix,wt.box)));
+ return wtSpare(ix)||wtShifter(ix)||wtCRP(ix)||(wtActive&&(wtMatch(ix,wt.pedals)||wtMatch(ix,wt.shifter)||wtMatch(ix,wt.box)));
 }
 enum { WT_FORCE_OK, WT_UNVERIFIED, WT_DUPLICATE };
 static int wtForceCheck(int ix){
@@ -202,7 +246,7 @@ static int wtForceCheck(int ix){
  char guid[33];wtDeviceGuid(ix,guid);
  int link=wtModel(ix)==WT_LINK,kd3=wtModel(ix)==WT_KD3;
  int r3=SDL_JoystickGetDeviceVendor(ix)==0x346e&&SDL_JoystickGetDeviceProduct(ix)==5;
- for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix){
+ for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix&&!wtSibling(ix,j)){
    if(wtMatch(j,guid)||(kd3&&SDL_JoystickGetDeviceVendor(j)==0x10f5&&SDL_JoystickGetDeviceProduct(j)==0x7130)||(link&&SDL_JoystickGetDeviceVendor(j)==0x16d0&&SDL_JoystickGetDeviceProduct(j)==0x0d66)||(r3&&SDL_JoystickGetDeviceVendor(j)==0x346e&&SDL_JoystickGetDeviceProduct(j)==5))
     return WT_DUPLICATE;
  }
@@ -272,6 +316,35 @@ static int wtPath(char *path,const char *g){
  int m=snprintf(path,MAX_PATH,"%s\\..\\Wheel-%s.ini",root,g);
 #endif
  return m>0&&m<MAX_PATH-24;
+}
+/* Kept beside the profile, so its format and shared profiles stay the same. */
+static int wtEntryPath(char *path,const char *g){
+ if(!wtPath(path,g))return 0;
+ strcpy(strrchr(path,'.'),".entry");return 1;
+}
+static int wtLoadEntry(const char *g){
+ char path[MAX_PATH];int col=0;
+ if(!wtEntryPath(path,g))return 0;
+ FILE *f=fopen(path,"r");if(!f)return 0;
+ if(fscanf(f,"SDX-Entry-1 %d",&col)!=1||col<1||col>255)col=0;
+ fclose(f);return col;
+}
+static int wtSaveEntry(const char *g,int ix){
+ char path[MAX_PATH];
+ if(!wtHasSibling(ix))return 1;
+ int col=wtCollection(ix);
+ if(!col||!wtEntryPath(path,g))return 0;
+ FILE *f=fopen(path,"w");if(!f)return 0;
+ int ok=fprintf(f,"SDX-Entry-1 %d\n",col)>0;
+ return fclose(f)==0&&ok;
+}
+/* Swap a wheel's first entry for the one saved in Wheel setup. */
+static int wtPrefer(int ix){
+ if(ix<0||!wtHasSibling(ix))return ix;
+ char g[33];wtDeviceGuid(ix,g);int col=wtLoadEntry(g);
+ if(!col||wtCollection(ix)==col)return ix;
+ for(int j=0;j<SDL_NumJoysticks();j++)if(wtSibling(ix,j)&&wtCollection(j)==col)return j;
+ return ix;
 }
 enum { WT_SLOTS=3 };
 typedef struct { int selected,mask;WTProfile slot[WT_SLOTS]; } WTBank;
@@ -401,8 +474,11 @@ static int wtInstall(const char *g,const WTProfile *p){
  if(SDL_GameControllerAddMapping(map)<0)return 0;
  wt=*p;
  int selected=-1;
- for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtMatch(ix,g)){selected=ix;break;}
+ for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtMatch(ix,g)){selected=wtPrefer(ix);break;}
+ wtEntry=wtLoadEntry(g);
  if(!wtCanForce(selected))wt.gain=0;
+ /* Several entries and none chosen yet: steer, but send no forces. */
+ if(selected>=0&&wtHasSibling(selected)&&wtCollection(selected)!=wtEntry)wt.gain=0;
  if(wtModel(selected)==WT_LINK&&(wt.gain!=5||wt.steer!=0||wt.right<=wt.left))wt.gain=0;
  memcpy(wtGuid,g,33);wtActive=1;return 1;
 }

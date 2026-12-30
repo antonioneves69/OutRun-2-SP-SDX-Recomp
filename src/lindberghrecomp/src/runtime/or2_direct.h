@@ -16,10 +16,11 @@ typedef struct {
  LONG low,high;
 } WTNative;
 enum {WT_LEASE_US=100000};
-typedef struct {DWORD product;GUID instance;int matches;} WTMatch;
+enum {WT_ENTRIES=8};
+typedef struct {DWORD product;GUID instance[WT_ENTRIES];int matches;} WTMatch;
 static BOOL CALLBACK wtDIEnumerate(const DIDEVICEINSTANCEW *info,void *user){
  WTMatch *m=user;
- if(info->guidProduct.Data1==m->product){m->instance=info->guidInstance;m->matches++;}
+ if(info->guidProduct.Data1==m->product){if(m->matches<WT_ENTRIES)m->instance[m->matches]=info->guidInstance;m->matches++;}
  return DIENUM_CONTINUE;
 }
 typedef struct {int count,x;} WTAxes;
@@ -46,6 +47,23 @@ static void wtDIRelease(WTNative *n){
  if(n->api)IDirectInput8_Release(n->api);
  *n=(WTNative){0};
 }
+/* A wheel can list several FFB entries. Only an exact match of the path that
+   SDL opened may choose between them. Returns -1 if none or more than one. */
+static int wtDIPick(IDirectInput8W *api,const WTMatch *m,const char *path){
+ wchar_t want[MAX_PATH];int found=-1;
+ if(m->matches==1)return 0;
+ if(m->matches<1||m->matches>WT_ENTRIES||!path||strncmp(path,"\\\\?\\",4)||
+    !MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,want,MAX_PATH))return -1;
+ for(int i=0;i<m->matches;i++){
+  IDirectInputDevice8W *dev=NULL;
+  DIPROPGUIDANDPATH gp={{sizeof gp,sizeof gp.diph,0,DIPH_DEVICE}};
+  if(FAILED(IDirectInput8_CreateDevice(api,&m->instance[i],&dev,NULL)))return -1;
+  int same=SUCCEEDED(IDirectInputDevice8_GetProperty(dev,DIPROP_GUIDANDPATH,&gp.diph))&&!_wcsicmp(want,gp.wszPath);
+  IDirectInputDevice8_Release(dev);
+  if(same){if(found>=0)return -1;found=i;}
+ }
+ return found;
+}
 static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *path){
  WTMatch match={.product=MAKELONG(vid,pid)};
  WTAxes axes={0};
@@ -65,8 +83,9 @@ static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *p
  #define WT_DI(step,call) do{why=step;hr=(call);if(FAILED(hr))goto fail;}while(0)
  WT_DI("DirectInput8",DirectInput8Create(GetModuleHandleW(NULL),DIRECTINPUT_VERSION,&IID_IDirectInput8W,(void**)&n->api,NULL));
  WT_DI("enumeration",IDirectInput8_EnumDevices(n->api,DI8DEVCLASS_GAMECTRL,wtDIEnumerate,&match,DIEDFL_ATTACHEDONLY|DIEDFL_FORCEFEEDBACK));
- if(match.matches!=1){why="missing or ambiguous FFB device";goto fail;}
- WT_DI("device",IDirectInput8_CreateDevice(n->api,&match.instance,&n->device,NULL));
+ int pick=wtDIPick(n->api,&match,path);
+ if(pick<0){why="missing or ambiguous FFB device";goto fail;}
+ WT_DI("device",IDirectInput8_CreateDevice(n->api,&match.instance[pick],&n->device,NULL));
  IDirectInputDevice8W *dev=n->device;
  WT_DI("capabilities",IDirectInputDevice8_GetCapabilities(dev,&caps));
  if(!(caps.dwFlags&DIDC_FORCEFEEDBACK)){why="no FFB";goto fail;}
