@@ -45,15 +45,15 @@ def patch_streamer(text):
     # progress in a race. Keep all I/O, allocation, completion and
     # collision transitions in the original loader.
     # Each inflate step emits at most 16 KiB. Only override a timeout
-    # until 16 pumps have run. Never spin until the file completes.
+    # until the seat has made bounded progress. Never spin until the file completes.
     entry = 'void L_08122FDE(CPU *c)\n{\n'
     check = 'if ((!c->cf && !c->zf)) goto L_0812308A;'
     pump = 'L_0812304B:\n'
     for marker in (entry,check,pump):
         if text.count(marker)!=1:
             raise ValueError('SDX course loader mismatch: '+marker)
-    text = text.replace(entry,entry+'    unsigned or2_pumps=0;\n')
-    text = text.replace(check, 'if ((!c->cf && !c->zf) && (or2_pumps >= 16 || rd32(GVA(0x08303CF4)) != 15)) goto L_0812308A;')
+    text = text.replace(entry,entry+'    unsigned or2_pumps=0;\n    extern int or2_stream_yield(unsigned);\n')
+    text = text.replace(check, 'if ((!c->cf && !c->zf) && or2_stream_yield(or2_pumps)) goto L_0812308A;')
     return text.replace(pump,pump+'    ++or2_pumps;\n')
 
 for name,(expected,edits) in json.loads((src/'adapt.json').read_text()).items():

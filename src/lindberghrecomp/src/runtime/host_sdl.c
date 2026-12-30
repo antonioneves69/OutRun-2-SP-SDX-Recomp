@@ -489,6 +489,12 @@ unsigned or2_axis(unsigned ch){
  if(!dual && seat!=active)return ch?0:32768;
  SDL_GameController *pad=split_keyboard&&split_id==2?NULL:g_pad[pad_slot(seat)];
  if(ch==0){
+   /* Hidden two-seat regression drive for the rightmost Original Course.
+      Only enabled with the isolated QA profile and simulated pedals. */
+   if (split_id && g_frame >= 902 && g_frame < 959 && getenv("OR2_PROBE") &&
+       getenv("OR2_TEST") && getenv("OR2_QA_CFG") && getenv("LINDBERGH_HIDDEN") &&
+       getenv("OR2_QA_ORIGINAL") && rd32(GVA(0x08303cf4)) == 10)
+       return g_frame < 922 || g_frame >= 940 ? 63000 : 32768;
    int x=mappedSteering(pad,&current,&wt);
    static unsigned last=~0u;static int keyX,lastSeat=-1;
    if(seat==active){
@@ -504,6 +510,8 @@ unsigned or2_axis(unsigned ch){
  if(ch==1||ch==2){
  int v=pedal(pad,ch-1);
  if(seat==active && race_key(ch+1))v=32767;
+ if(ch==1 && split_id==1 && g_frame>=3350 && g_frame<3670 && getenv("OR2_TEST") &&
+    getenv("OR2_PROBE") && getenv("OR2_QA_CFG") && getenv("LINDBERGH_HIDDEN") && getenv("OR2_QA_TRAIL"))return 0;
  if(seat==active && getenv("OR2_TEST") && ch==1 && g_frame>1100 && (g_frame%180<65 || (getenv("OR2_DRIVE") && g_frame>1700)))v=32767;
  return v>0?2*v:0;
  }
@@ -1396,7 +1404,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 13 R3 / 0.8.0-rc5-wheel13-r3 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 13 R4 / 0.8.0-rc5-wheel13-r4 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
         if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
         break;
@@ -1868,6 +1876,23 @@ static int gl_take(void) { return SDL_GL_MakeCurrent(g_win.win, g_win.gl) == 0; 
 static void frame_gl(void *arg);
 static void host_frame_done(void);
 
+/* Count deadlines per cabinet, never across the pair. The link wait can
+ * use up the guest frame before this seat gets its first decode step.
+ * Give a late seat a bounded slice while the stage/branch is pending.
+ * Leave early completion and all collision/visibility flags to SDX. */
+static unsigned courseLate,courseBudget;
+int or2_stream_yield(unsigned pumps)
+{
+    if (rd32(GVA(0x08303CF4)) != 15) return 1;
+    const unsigned area = GVA(0x08264540);
+    unsigned budget = 16;
+    if (split_id && (rd32(area) != 18 || rd32(area+4) != 18 || rd32(area+8) != 18))
+        budget = 32;
+    if (!pumps) ++courseLate;
+    if (pumps < budget) { ++courseBudget; return 0; }
+    return 1;
+}
+
 /* The renderer may finish a frame after the arcade gzip deadline.
  * Report load transitions and the AA backend actually in use so a
  * missing branch can be distinguished from a display-only fault. */
@@ -1876,6 +1901,7 @@ static void course_stream_log(void)
     static unsigned previous = ~0u;
     if (rd32(GVA(0x08303cf4)) != 15) {
         previous = ~0u;
+        courseLate = courseBudget = 0;
         return;
     }
     const unsigned area = GVA(0x08264540), car = GVA(0x08279da0);
@@ -1884,9 +1910,9 @@ static void course_stream_log(void)
     const unsigned state = (stage << 2) | ((road == 18) << 1) | (branch == 18);
     if (state == previous) return;
     previous = state;
-    fprintf(stderr, "[course] 13-R3 f%u stage %u segment %u road %u branch %u DLAA %s\n",
-            g_frame, stage, (unsigned)rd16(car + 0x6c), road, branch,
-            dlActive() ? "active" : dlSelected() ? "requested" : "off");
+    fprintf(stderr, "[course] %s P%d f%u stage %u segment %u road %u branch %u DLAA %s late %u extra %u\n",
+            "13-R4", split_id ? split_id : 1, g_frame, stage, (unsigned)rd16(car + 0x6c), road, branch,
+            dlActive() ? "active" : dlSelected() ? "requested" : "off", courseLate, courseBudget);
 }
 
 void host_swap(void)

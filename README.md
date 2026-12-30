@@ -2,9 +2,17 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
-## Wheel Test 13 R3 / Optional higher force limits
+## Wheel Test 13 R4
 
-**Update from Wheel Test 13 or R2.** Close the game and back up your installation. Extract the contents of **SDX-Wheel-13-R3** next to your existing **Start.exe**. Keep **Local**. Run **Setup.cmd**, leave the dump field empty and choose **Upgrade** to rebuild the runtime. Check for **Wheel Test 13 R3** in the first wheel identification line in **Local/runtime.log**. Keep standard and wheel editions separate.
+**Update from Wheel Test 13, R2 or R3.** Close the game and back up your installation. Extract the contents of **SDX-Wheel-13-R4** next to your existing **Start.exe**. Keep **Local**. Run **Setup.cmd**, leave the dump field empty and choose **Upgrade** to rebuild the runtime. Check for **Wheel Test 13 R4** in the first wheel identification line in **Local/runtime.log**. Keep standard and wheel editions separate.
+
+### Engine sound and split-screen forks
+
+* **Player engine.** The mixer now fades changes in the engine layers over 128 samples (about 2.7 ms at 48 kHz). A small cut near 540 Hz and lift around 3.1 kHz target the muffled buzz. This filter applies only to the engine bus. The pitch, loop points, music and voice levels are preserved. To isolate a sound, compare **Pause > Audio mixer > Player engine** at your normal setting and at zero, applying each change. Restore your usual volume afterwards.
+* **Original Course.** Linked players now have a separate allowance for decoding the next road and branch when the frame deadline has passed. The game still decides when the road and collision data are ready. If the track disappears, note which view, course and fork, then save the relevant [route], [course] and [vs] lines from **Local/versus-p1.log** and **Local/versus-p2.log** before the next race. Remove personal paths.
+* **For builders.** Run `python src/check_audio_course.py` with SDX_GCC set to your MinGW-w64 compiler for the stereo, response, ramp and two-seat deadline tests.
+
+### Optional higher force limits
 
 **Safety.** Strong forces can cause injury. Secure the base and wheel, start with low driver torque and keep the hardware stop within reach. F8 cuts the game's commands only. Stop immediately for unexpected motion, lost output or driver errors. Percentages refer to requested output. Physical torque varies by device.
 
@@ -14,17 +22,15 @@ An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no gam
 
 **Standalone lab.** L requests a higher command limit after steering verification. Above 5%, release Space and confirm each step with F10 after reading the warning. K lowers or cancels. Maximum 30% on eligible devices. See [FFB-LAB.txt](FFB-LAB.txt).
 
-**Course forks.** This build also tests a change to keep course loading progressing when a frame runs late. If a road disappears, please report the fork, AA mode and relevant lines marked [course].
-
 ### Sveakungen Arcade
 
 Choose **Racing → OutRun 2 → Start** to open the game menu, even while holding Shift. For setup, choose **Game Settings → Open game settings**. If the local installation needs attention, Start explains how to open settings. Outside the arcade, holding Shift while opening **Start.exe** still opens setup.
 
-**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-13-R3/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
+**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-13-R4/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
 
 ## Wheel Test 13
 
-**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel13-r3.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
+**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel13-r4.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
 
 ### First checks
 
@@ -88,7 +94,7 @@ The second binding, **Enter / A (View in race)**, confirms menu selections. Unas
 
 This experimental build includes the RC5 Fix 3 input monitor, calibration and offline setup. It adds a way to feel corner entry and the transition to a slide through the steering spring. It estimates grip from steering, speed and the car's slide angle. The arcade game does not supply individual tyre loads here.
 
-1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel13-r3.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
+1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel13-r4.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
 2. In **Pit stop → Drivers & feedback**, choose **Physics** or **Combined**. **Original** keeps the arcade board response. Open **FFB method & setup → Tyre feel** and choose **Apply settings**.
 3. Drive the same bend with **Off** and **Medium** at similar speed. Keep the car, force limit, boost, centring strength and method the same. Compare how the wheel loads up when turning in, how the resistance changes as the car slides and how it settles when you straighten out.
 
