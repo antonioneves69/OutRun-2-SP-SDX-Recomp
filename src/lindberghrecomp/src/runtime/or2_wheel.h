@@ -29,7 +29,7 @@
 #include "or2_board.h"
 #include "or2_direct.h"
 enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
-enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0xc00,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
+enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0x800,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 /* Constant: + pushes right. Centre: -1 left .. 1 right. The rest: 0..1. */
 typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre,pace,assist,position;int clipped;} WheelForces;
 static float unit(float v){return fminf(1,fmaxf(0,v));}

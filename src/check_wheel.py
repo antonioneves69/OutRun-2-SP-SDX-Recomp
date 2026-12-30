@@ -593,6 +593,8 @@ static void softwareTests(void){
  s.car.speed=160;memset(&feel,0,sizeof(feel));
  float flat=raceForces(&s,1000,.01f,NULL).sine;s.car.left=GROUND_KERB;
  assert(raceForces(&s,1010,.01f,NULL).sine>flat);s.car.left=0;
+ s.car.left=0x400;assert(raceForces(&s,1010,.01f,NULL).sine==flat); /* ordinary road */
+ s.car.left=0x800;assert(raceForces(&s,1010,.01f,NULL).sine>flat);s.car.left=0;
  for(int side=-1;side<=1;side++){
   memset(&feel,0,sizeof(feel));s.steering=.2f*side;s.car.wall=1;
   WheelForces impact=raceForces(&s,1000,.01f,NULL);
