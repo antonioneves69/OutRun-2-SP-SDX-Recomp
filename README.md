@@ -2,6 +2,26 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
+## Tuned wheel fork
+
+An unofficial fork of davidptrssvea's [Wheel Test 13 R2](https://github.com/davidptrssvea/OutRun-2-SP-SDX-Recomp/releases/tag/v0.8.0-rc5-wheel13-r2), tuned by feel on one wheel: a Fanatec CSL DD at 270°. Please report problems with this version in this fork, not to him.
+
+**What is different**
+
+- Fanatec bases that show up as two devices: the game and FFB Lab use the wheel, not the peripheral device.
+- Tyre feel works on ordinary road.
+- The sand effect stops once the car is back on the road.
+- Car hits can be felt, harder for bigger hits. Side bumps push the wheel away from the other car.
+- Wall hits push the wheel away from the wall.
+- Centring eases off for a moment during a hit.
+- The force limit goes up to **100%** instead of 20%: 5, 10, 20, 40, 60, 80, 100.
+
+The new hit effects need the Enhanced or Direct Drive method and the Physics wheel feedback.
+
+**Safety.** High forces can cause injury. Forces are off until you set up your wheel. Start at 5% with a low force setting in the wheel's own driver, and raise it slowly. Keep your thumbs off the spokes and the power switch within reach. F8 cuts the game's forces. Where this README says 20% is the maximum, this fork allows 100%.
+
+**Install.** You need your own supported SDX 1.003 game files. None are included. Extract the Portable zip to a new folder, run **Setup.cmd**, choose your game folder and **Build & install**. Then run **Start.exe** and press **W** to set up your wheel. Keep it apart from other versions.
+
 ## Wheel Test 13 R2 · Sveakungen Arcade
 
 Choose **Racing → OutRun 2 → Start** to open the game menu, even while holding Shift. For setup, choose **Game Settings → Open game settings**. If the local installation needs attention, Start explains how to open settings. Outside the arcade, holding Shift while opening **Start.exe** still opens setup.

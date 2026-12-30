@@ -254,7 +254,7 @@ static void outputTests(void){
  assert(wtDIWrite(&w->native,1,5,now)&&written==-500);
  assert(wtDIWrite(&w->native,-1,20,now)&&written==2000);
  wtHalt(w);assert(!written);
- assert(!wtDIWrite(&w->native,NAN,5,now)&&!wtDIWrite(&w->native,.01f,25,now));
+ assert(!wtDIWrite(&w->native,NAN,5,now)&&!wtDIWrite(&w->native,.01f,101,now));
  writeFail=1;wtMixSend(0,&in,4,.1f,now);assert(wheelCut.value&&w->driver==-2&&!written);
  w=native(1);wtMixSend(0,&in,4,.1f,now);stopFail=1;w->native.device=NULL;wtHalt(w);
  assert(w->pending&&wheelCut.value);stopFail=0;wtRetryStops();assert(!written&&!w->pending);
@@ -581,11 +581,90 @@ static void softwareTests(void){
  float flat=raceForces(&s,1000,.01f,NULL).sine;s.car.left=GROUND_KERB;
  assert(raceForces(&s,1010,.01f,NULL).sine>flat);s.car.left=0;
  for(int side=-1;side<=1;side++){
-  memset(&feel,0,sizeof(feel));s.steering=.2f*side;s.car.wall=1;
+  memset(&feel,0,sizeof(feel));s.steering=.2f*side;s.car.crash=30;
   WheelForces impact=raceForces(&s,1000,.01f,NULL);
-  if(side)assert(impact.constant*side<0);else assert(!impact.constant);
+  if(side)assert(impact.constant*side<0);else assert(fabsf(impact.constant)>.1f&&fabsf(impact.constant)<=.45f);
   assert(impact.sine>flat);assert(raceForces(&s,1600,.01f,NULL).sine==flat);
  }
+ /* Another car: one knock for each contact, from the side it touched,
+    harder for a bigger jolt, silent while held, across breaks and in Classic. */
+ s.car=(WheelCar){.speed=160};s.steering=0;
+ for(int side=-1;side<=1;side++){
+  float last=0;
+  for(int hard=0;hard<2;hard++){
+   WTBump b={.touching=1};int none[4]={0},at[4]={side>0,0,side<0,0};float v[3]={0,0,1},w[3]={0,0,hard?.8f:.99f};
+   memset(&feel,0,sizeof(feel));
+   wtBumpStep(&b,1,1,at,0,v,160);assert(!b.bumps);
+   wtBumpStep(&b,1,0,none,0,v,160);assert(!b.bumps);
+   wtBumpStep(&b,1,1,at,0,w,160);assert(b.bumps==1&&b.side==side);
+   for(int i=0;i<30;i++)wtBumpStep(&b,1,1,at,0,w,160);
+   assert(b.bumps==1);
+   s.car.bumps=b.bumps;s.car.bumpSide=b.side;s.car.bumpPower=b.power;
+   WheelForces f=raceForces(&s,1000,.005f,NULL);
+   if(side)assert(f.constant*side>0);else assert(fabsf(f.constant)>.1f);
+   if(side&&hard)assert(fabsf(f.constant)>fabsf(last)+.1f);
+   if(side)assert(fabsf(f.constant)>=.69f);else assert(fabsf(f.constant)>=.6f);
+   last=f.constant;
+   assert(!raceForces(&s,1600,.005f,NULL).constant);
+   memset(&feel,0,sizeof(feel));s.method=0;
+   assert(!raceForces(&s,1000,.005f,NULL).constant);s.method=1;
+   s.car.bumps=0;
+  }
+ }
+ /* Side to side: one push away from the other car that never swings back.
+    A nose to tail touch that becomes one counts once more, and only once. */
+ for(int side=-1;side<=1;side+=2){
+  WTBump b={0};int at[4]={side>0,0,side<0,0},none[4]={0};float v[3]={0};
+  wtBumpStep(&b,1,1,at,0,v,160);assert(b.bumps==1&&!b.flank&&b.side==side);
+  wtBumpStep(&b,1,1,at,1,v,160);assert(b.bumps==2&&b.flank&&b.side==-side);
+  for(int i=0;i<20;i++)wtBumpStep(&b,1,1,at,i&1,v,160);
+  assert(b.bumps==2);
+  wtBumpStep(&b,0,1,at,1,v,160);wtBumpStep(&b,1,1,at,1,v,160);assert(b.bumps==2);
+  wtBumpStep(&b,1,0,none,0,v,160);wtBumpStep(&b,1,1,at,1,v,160);assert(b.bumps==3&&b.flank&&b.side==-side);
+  s.car.bumps=b.bumps;s.car.bumpSide=b.side;s.car.bumpPower=b.power;s.car.bumpFlank=b.flank;
+  memset(&feel,0,sizeof(feel));
+  float before=2;
+  for(int i=0;i<100;i++){
+   float p=raceForces(&s,1000+5*i,.005f,NULL).constant*-side;
+   assert(p>0&&p<=before+1e-6f);if(i<18)assert(p>.6f);before=p;
+  }
+  assert(!raceForces(&s,1600,.005f,NULL).constant);
+  s.car.bumps=0;s.car.bumpFlank=0;
+ }
+ /* A wall gives the same single push, away from the side that touched.
+    Scraping along is one hit, and a knock already under way gives way to it. */
+ for(int right=0;right<2;right++){
+  WTWall w={0};float v[3]={0},side=right?-1:1;int corner=right*2;
+  wtWallStep(&w,1,2,corner,v,160);assert(!w.hits);
+  for(int i=0;i<8;i++)wtWallStep(&w,1,0,corner,v,160);
+  wtWallStep(&w,1,2,corner,v,160);assert(!w.hits);
+  for(int i=0;i<9;i++)wtWallStep(&w,1,0,corner,v,160);
+  wtWallStep(&w,1,2,corner+1,v,160);assert(w.hits==1&&w.side==side);
+  for(int i=0;i<60;i++)wtWallStep(&w,1,i%3?0:2,corner,v,160);
+  assert(w.hits==1);
+  float push[2][100];
+  for(int kind=0;kind<3;kind++){
+   s.car=(WheelCar){.speed=160};memset(&feel,0,sizeof(feel));
+   if(kind==2){s.car.slide=40;raceForces(&s,990,.005f,NULL);}
+   if(kind==1){s.car.bumps=1;s.car.bumpSide=side;s.car.bumpFlank=1;}
+   else{s.car.walls=w.hits;s.car.wallSide=w.side;s.car.wallPower=w.power;}
+   for(int i=0;i<100;i++){
+    float p=raceForces(&s,1000+5*i,.005f,NULL).constant;
+    if(kind==2)assert(p==push[0][i]);else push[kind][i]=p;
+    assert(p*side>0);
+   }
+  }
+  assert(!memcmp(push[0],push[1],sizeof push[0]));
+  s.car=(WheelCar){.speed=160};
+ }
+ /* The road after the sand is a road: no shake or pull is left over. */
+ {memset(&feel,0,sizeof(feel));s.car.left=s.car.right=2;
+  WheelForces road=raceForces(&s,1000,.005f,NULL);
+  s.car.left=s.car.right=8;WheelForces sand=raceForces(&s,1005,.005f,NULL);
+  s.car.left=s.car.right=0x400;WheelForces after=raceForces(&s,1010,.005f,NULL);
+  assert(sand.sine>road.sine&&after.sine==road.sine&&after.constant==road.constant);
+  s.car.left=s.car.right=0;}
+ {int h[4]={1,0,0,1},f[4]={0,-1,-1,2},e[4]={1,0,0,3};assert(wtBumpEdges(h,f)==2&&wtBumpEdges(h,e)==-2);}
  printf("PASS: %d software mixes, %d setups, kerbs, impact direction and decay\n",cases,count);
 }
 /* Synthetic steering sweeps. Verify the signal and final commands, not
@@ -785,7 +864,7 @@ int main(void){
     tyreTests();boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
     outputTests();
     playback();
-    int models[]={300,29,920,923,WT_R12,WT_RS50,WT_R3},gains[]={0,5,10,20};
+    int models[]={300,29,920,923,WT_R12,WT_RS50,WT_R3},gains[]={0,5,10,20,40,60,80,100};
     int terrain[]={0,GROUND_ROUGH,GROUND_KERB,GROUND_EDGE};
     assert(wtIdentify(0x044f,0xb66e,NULL)==300);
     assert(wtIdentify(0x046d,0xc266,NULL)==923);
@@ -799,10 +878,10 @@ int main(void){
     assert(wtIdentify(0x0000,6,"R12")==0);
     int trials=0;
     int noSat[4]={0}; double maxExtra[4]={0};
-    static Request base[sizeof models/sizeof *models][4][9][4][7][2][3][4];
+    static Request base[sizeof models/sizeof *models][8][9][4][7][2][3][4];
     for(raceReturn=0;raceReturn<7;raceReturn++)
     for(raceBoost=0;raceBoost<=4;raceBoost++)
-    for(int m=0;m<(int)(sizeof models/sizeof *models);m++)for(int g=0;g<4;g++)for(int mode=0;mode<4;mode++)
+    for(int m=0;m<(int)(sizeof models/sizeof *models);m++)for(int g=0;g<8;g++)for(int mode=0;mode<4;mode++)
     for(int speed=0;speed<=320;speed+=40)for(int t=0;t<4;t++)
     for(int slide=-45;slide<=45;slide+=15)for(int hit=0;hit<=1;hit++)
     for(int fade=0;fade<=100;fade+=50)for(int j=0;j<4;j++){

@@ -73,14 +73,20 @@ static int safeId(int v,int p,const char *name){
  if(!m||m==WT_GENERIC||!v||!p)return 0;
  return wtIdentify(v,p,NULL)==m||(v==0x046d&&p==0xc272&&m==WT_RS50)?m:0;
 }
+static int entries; /* controller entries belonging to the selected wheel */
 static int uniqueWheel(void){
  if(!js||!SDL_JoystickGetAttached(js))return 0;
- int count=0,ix=-1;
- for(int j=0;j<SDL_NumJoysticks();j++){
-  if(SDL_JoystickGetDeviceVendor(j)==vid&&SDL_JoystickGetDeviceProduct(j)==pid)count++;
+ int ix=-1;
+ for(int j=0;j<SDL_NumJoysticks();j++)
   if(SDL_JoystickGetDeviceInstanceID(j)==SDL_JoystickInstanceID(js))ix=j;
+ if(ix<0)return 0;
+ entries=1;
+ for(int j=0;j<SDL_NumJoysticks();j++)if(j!=ix&&
+    SDL_JoystickGetDeviceVendor(j)==vid&&SDL_JoystickGetDeviceProduct(j)==pid){
+  if(!wtSibling(ix,j))return 0;
+  entries++;
  }
- return count==1&&ix>=0&&wtCanForce(ix)&&SDL_JoystickNumAxes(js)>0;
+ return wtCanForce(ix)&&SDL_JoystickNumAxes(js)>0;
 }
 static int focused(void){
  return hwnd&&GetForegroundWindow()==hwnd&&!IsIconic(hwnd)&&!cut&&!(GetAsyncKeyState(VK_F8)&0x8000);
@@ -153,6 +159,10 @@ static void choose(int next){
   record("selected %04x:%04x %s / %d axes / %d buttons",v,p,wtPreset(model)->name,SDL_JoystickNumAxes(js),SDL_JoystickNumButtons(js));
   if(scanOnly){note("Input only. Turn the wheel and press both pedals, then S.");break;}
   if(id==WT_LINK){method=NATIVE;limit=2;note("Link: verify steering X. DirectInput only, 2% cap.");}
+  else if(entries>1){
+   record("entry %d / one USB wheel with %d controller entries",i,entries);
+   note("This wheel has several entries. If X does not move, press Tab.");
+  }
   else note("Check the axis. No force during calibration.");
   break;
  }
@@ -297,7 +307,17 @@ static HFONT type(int pixels,int heavy){
  return CreateFontA(-pixels,0,0,0,heavy?900:500,heavy,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,"Segoe UI");
 }
 static int selftest(void){
+ #define HIDP(id,col,inst) "\\\\?\\HID#VID_0EB7&PID_" id "&Col" col "#" inst "#{4d1e55b2}"
+ assert(wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0020","02","6&172dec84&1&0001")));
+ assert(wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),"\\\\?\\hid#vid_0eb7&pid_0020&col02#6&172DEC84&1&0001#{4d1e55b2}"));
+ assert(!wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0020","02","6&99999999&1&0001")));
+ assert(!wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0004","02","6&172dec84&1&0001")));
+ assert(!wtSameUsb(HIDP("0020","01","6&172dec84&1&0000"),HIDP("0020","01","6&172dec84&1&0000")));
+ assert(!wtSameUsb("\\\\?\\HID#VID_0EB7&PID_0020#6&1&0&0000#{a}","\\\\?\\HID#VID_0EB7&PID_0020#6&1&0&0001#{a}"));
+ assert(!wtSameUsb(NULL,NULL)&&!wtSameUsb("","")&&!wtSameUsb("XInput#0","XInput#1"));
+ #undef HIDP
  assert(safeId(0x10f5,0x7130,NULL)==WT_KD3&&!safeId(0x10f5,0x7077,"VelocityOne Race KD3"));
+ assert(safeId(0xeb7,0x20,NULL)==WT_FANATEC&&!safeId(0xeb7,4,NULL)&&!safeId(0xeb7,0xe07,NULL)&&!safeId(0xeb7,0x183b,NULL));
  assert(safeId(0x044f,0xb66e,NULL)==300&&safeId(0x346e,5,NULL)==WT_R3);
  assert(!safeId(0x044f,0xb660,NULL)&&!safeId(0x346e,1,"MOZA CRP2")&&!safeId(0x044f,0xb65d,"T300"));
  assert(confirm(0,0)&&confirm(1,-.2f)&&confirm(2,.2f)&&confirm(3,0));

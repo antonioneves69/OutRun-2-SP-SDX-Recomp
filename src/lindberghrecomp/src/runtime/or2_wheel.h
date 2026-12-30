@@ -29,7 +29,9 @@
 #include "or2_board.h"
 #include "or2_direct.h"
 enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
-enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0xc00,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
+/* 0x400 is a road surface, as after the sand at the first start. The game's
+   own off-road test (0x2003b00) has 0x800 but leaves 0x400 out. */
+enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0x800,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 /* Constant: + pushes right. Centre: -1 left .. 1 right. The rest: 0..1. */
 typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre,pace,assist,position;} WheelForces;
 static float unit(float v){return fminf(1,fmaxf(0,v));}
@@ -68,7 +70,7 @@ static int wtForeground(void){
  return id&&(pair?(id==pair->pid[0]||id==pair->pid[1]):id==GetCurrentProcessId());
 }
 static int wtPower(void){
- if(!wt.gain||wt.gain>20||SDL_AtomicGet(&wheelCut)||!wtForeground())return 0;
+ if(!wt.gain||wt.gain>100||SDL_AtomicGet(&wheelCut)||!wtForeground())return 0;
  if(GetAsyncKeyState(VK_F8)&0x8000){
    if(!SDL_AtomicSet(&wheelCut,1))fprintf(stderr,"[wheel] F8 cut for this session\n");
    return 0;
@@ -592,8 +594,13 @@ static int wheelTest(int slot,int spring,int strength){
 typedef struct {
  float speed,revs,throttle,slide; /* km/h, rpm, 0..1, degrees (- turning left of the path) */
  int gear,crash;
- int wall;
+ int wall;                        /* touching one now */
  unsigned left,right;             /* ground codes under each side */
+ int bumps;                       /* hits with another car so far */
+ float bumpSide,bumpPower;        /* the last: + pushes right, 0..1 */
+ int bumpFlank;                   /* it was side to side, not nose to tail */
+ int walls;                       /* hits with a wall so far */
+ float wallSide,wallPower;        /* the last: + pushes right, 0..1 */
 } WheelCar;
 enum {FEEL_PHYSICS,FEEL_ORIGINAL,FEEL_COMBINED};
 /* What the game thread hands to the wheel thread. */
@@ -621,11 +628,59 @@ static void wtContactFrame(WheelFrame *next,const WheelFrame *prev){
   next->kerbSides=prev->kerbSides;next->kerbAt=prev->kerbAt;
  }
 }
+/* Contact with another car, from the fields the game's own drive board code
+   (SetOutFactor) and motion cabinet code (hardacuCtrl) read. Bit 0 of +6 is
+   set anew each frame of contact. Each corner has three hit marks: the first
+   two corners knock the cabinet's wheel right, the others left. */
+/* Those first two corners are the car's right (+x, forward is -z).
+   flank: the edge that was crossed is a car's side, not its nose or tail.
+   Side to side pushes the wheel away from the other car. */
+typedef struct {int touching,bumps,flank,flanked;float side,power,v[3];} WTBump;
+/* Four corners tested against a box: hit at +0, crossed edge at +4 of each
+   0x34 bytes. Edges 0 and 2 are the right and left side, 1 and 3 the ends. */
+static int wtBumpEdges(const int hit[4],const int edge[4]){
+ int flank=0;
+ for(int i=0;i<4;i++)if(hit[i])flank+=edge[i]==0||edge[i]==2?1:edge[i]==1||edge[i]==3?-1:0;
+ return flank;
+}
+static int wtBumpSide(const int corner[4]){return !!(corner[0]|corner[1])-!!(corner[2]|corner[3]);}
+static void wtBumpStep(WTBump *b,int race,int flag,const int corner[4],int flank,const float v[3],float speed){
+ int touching=flag||corner[0]||corner[1]||corner[2]||corner[3];
+ float jump=0;
+ for(int i=0;i<3;i++){float d=(v[i]-b->v[i])*60;jump+=d*d;b->v[i]=v[i];} /* m/s in one frame */
+ jump=sqrtf(jump);
+ int side=wtBumpSide(corner);
+ flank=flank&&side;
+ if(!race)b->flanked=1;else if(!touching)b->flanked=0;
+ /* A nose to tail touch that turns into a side one is felt once more. */
+ if(race&&touching&&(!b->touching||(flank&&!b->flanked))&&speed>5){
+  b->bumps++;b->flank=flank;b->side=(float)(flank?-side:side);
+  if(flank)b->flanked=1;
+  b->power=isfinite(jump)?unit(jump/8):0;
+ }
+ b->touching=race?touching:1; /* a contact held through a break is no new hit */
+}
+/* Contact with a wall: bit 1 of +6, set anew each frame, and the corner of the
+   car that touched at +0x439, 0 and 1 on its left, 2 and 3 on its right.
+   Scraping along makes and breaks contact, so a new hit needs a clear gap
+   of 9 frames or the other side of the car. */
+typedef struct {int clear,hits;float side,power,v[3];} WTWall;
+static void wtWallStep(WTWall *w,int race,int touching,int corner,const float v[3],float speed){
+ float jump=0,side=corner>1?-1.f:1.f;
+ for(int i=0;i<3;i++){float d=(v[i]-w->v[i])*60;jump+=d*d;w->v[i]=v[i];} /* m/s in one frame */
+ jump=sqrtf(jump);
+ if(!race){w->clear=0;return;} /* a contact held through a break is no new hit */
+ if(!touching){if(w->clear<9)w->clear++;return;}
+ if((w->clear>=9||(w->hits&&side!=w->side))&&speed>5){
+  w->hits++;w->side=side;w->power=isfinite(jump)?unit(jump/8):0;
+ }
+ w->clear=0;
+}
 static WheelFrame wheelFrame;
 static SDL_SpinLock frameLock;
 static SDL_atomic_t menuMoves,menuChoices;
 static struct {
- int seat,gear,crash,outside,shiftSign,wall;
+ int seat,gear,crash,outside,shiftSign,bumps,carHit,flank,walls;
  float slide,lastSlide,noise,impact,flex,priorSteer,trail;
  Uint32 last,shiftAt,impactAt,seed;
  int moves,choices,notchSign,choice;Uint32 notchAt;
@@ -677,6 +732,13 @@ static float wtTyreCue(const WheelFrame *s,float dt,float slide,int hit){
  float gate=wtEase(.003f,.025f,steer)*(1-wtEase(12.f,23.f,slip));
  return (s->tyreFeel==4?1.f:s->tyreFeel/3.f)*gate*feel.flex;
 }
+/* A strong spring can use the whole output limit and hide or cancel a hit.
+   Ease it off for a moment so the knock keeps its share of the limit.
+   Enhanced and Direct Drive only. Never raises any force. */
+static void wtYield(WheelForces *f,float hit){
+ float keep=1.f-.8f*unit(hit);
+ f->spring*=keep;f->saturation*=keep;
+}
 static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const BoardFeel *board){
  const WheelCar *c=&s->car;float wheel=s->steering;
  WheelForces f={0};
@@ -690,10 +752,15 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
 
  /* An impact restarts the crash counter or makes the slide jump. */
  float jump=c->slide-feel.lastSlide;
- int contact=s->method&&c->wall&&!feel.wall&&c->speed>8;
- feel.wall=c->wall;
- int hit=contact||c->crash>feel.crash+5||(fabsf(jump)>25&&c->speed>20);
- if(hit&&(!feel.impactAt||now-feel.impactAt>250)){
+ int solid=c->crash>feel.crash+5; /* a crash. wtWallStep counts the walls */
+ int hit=solid||(fabsf(jump)>25&&c->speed>20);
+ int bump=s->method&&c->bumps!=feel.bumps;
+ feel.bumps=c->bumps;
+ int wall=s->method&&c->walls!=feel.walls;
+ feel.walls=c->walls;
+ /* The slide often jumps just before the wall is reported. Its push replaces
+    that knock, which has no true side. */
+ if((hit||bump||wall)&&(!feel.impactAt||now-feel.impactAt>250||(wall&&!feel.flank))){
   float side=jump<0?1:jump>0?-1:feel.impact>0?-1:1;
   if(s->method){
    /* Prefer an actual board knock. Otherwise use the slide change or the
@@ -704,6 +771,11 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
    else side=fabsf(wheel)>.03f?(wheel>0?-1:1):0;
   }
   feel.impactAt=now;feel.impact=side*(.35f+.5f*fminf(c->speed/150,1));
+  /* Another car: the side it touched, and harder for a bigger jolt. Most
+     contacts are light, so even those start well above a wall's softest. */
+  feel.carHit=wall||(bump&&!solid);feel.flank=wall||(feel.carHit&&c->bumpFlank);
+  if(wall)feel.impact=c->wallSide*(.70f+.30f*c->wallPower);
+  else if(feel.carHit)feel.impact=c->bumpSide*(.70f+.30f*c->bumpPower);
  }
  feel.crash=c->crash;feel.lastSlide=c->slide;
  if(!c->crash)feel.slide+=(c->slide-feel.slide)*fminf(dt/.05f,1);
@@ -759,8 +831,18 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
   push+=gearing*.10f*feel.shiftSign*sinf((now-feel.shiftAt)*6.2831853f/100);
  if(feel.impactAt&&now-feel.impactAt<500){
   float age=(now-feel.impactAt)/1000.f;
-  push+=impacts*feel.impact*expf(-age/.12f);
-  shake(&f,impacts*(s->method?.48f:.25f)*expf(-age/.15f),40);
+  /* Swing back once so the knock is felt even when it starts in the same
+     direction as the spring. A head-on hit has no side, so keep it softer. */
+  if(s->method){
+   float knock=feel.impact!=0?feel.impact:feel.carHit?.65f:.45f;
+   /* A car's knock is slower and lasts longer, so it moves the rim more. */
+   float swing=feel.carHit?.16f:.13f,fade=feel.carHit?.18f:.12f;
+   /* Side to side or a wall: one push away from it, no swing back. */
+   if(feel.flank)push+=impacts*knock*(age<.09f?1.f:expf(-(age-.09f)/.12f));
+   else push+=impacts*knock*cosf(age*6.2831853f/swing)*expf(-age/fade);
+  }else push+=impacts*feel.impact*expf(-age/.12f);
+  shake(&f,impacts*(feel.flank?.20f:s->method?.48f:.25f)*expf(-age/.15f),40);
+  if(s->method&&impacts>0)wtYield(&f,expf(-age/(feel.carHit?.25f:.18f))*1.25f);
  }
  /* Pages 12 to 15 are the road's, the others knocks. + is left there. */
  if(board&&board->page>=0)push-=board->level*(board->page>=12?road*.35f:impacts*.5f);
@@ -815,11 +897,14 @@ static int wheelStep(const WheelFrame *s,Uint32 now){
   WheelForces f;BoardFeel b;
   or2_board_feel(s->seat[slot],now,&b);
   if(b.page>=0&&b.next<wait)wait=b.next<1?1:b.next;
-  if(s->source==FEEL_ORIGINAL)f=boardForces(s,&b);
+  if(s->source==FEEL_ORIGINAL){
+   f=boardForces(s,&b);
+   if(s->method&&s->race&&b.page>=0&&b.page<12)wtYield(&f,fabsf(b.knock)*2.5f);
+  }
   else if(s->race){
    const WheelCar *c=&s->car;int seat=s->seat[slot];
    if(feel.seat!=seat){
-    feel.wall=c->wall;feel.seat=seat;feel.gear=c->gear;feel.crash=c->crash;feel.slide=feel.lastSlide=c->slide;
+    feel.bumps=c->bumps;feel.walls=c->walls;feel.seat=seat;feel.gear=c->gear;feel.crash=c->crash;feel.slide=feel.lastSlide=c->slide;
     feel.outside=0;feel.trail=feel.priorSteer=feel.flex=feel.noise=feel.impact=0;feel.shiftAt=feel.impactAt=0;feel.last=now;
    }
    float dt=fminf((int)(now-feel.last)/1000.f,.1f);feel.last=now;
@@ -1088,13 +1173,43 @@ static void wheel_effects(void){
   unsigned car=GVA(0x8279da0);
   WheelCar c={(float)(int32_t)rd32(car+0x3ac),rdss(car+0x3d4)*10,rdss(car+0x3e4),
    (int16_t)rd16(car+0x172)*(360.f/65536),(int32_t)rd32(car+0x3c0),rd8(car+0x43b),
-   rd32(car+0x460)!=0,rd32(car+0x404),rd32(car+0x408)};
+   /* Not +0x460: that holds the ground under the body too, so it is set on
+      any road and kept the tyre cue off for the whole race. */
+   (rd8(car+6)&2)!=0,rd32(car+0x404),rd32(car+0x408)};
   if(!(c.speed>=0&&c.speed<600)||!(c.revs>=0&&c.revs<20000)){
    static int reported;
    if(!reported){fprintf(stderr,"[wheel] invalid speed %.1f or revs %.1f, suspending forces\n",c.speed,c.revs);reported=1;}
    wheelStop();return;
   }
   if(!(c.throttle>=0&&c.throttle<=1))c.throttle=0;
+  static WTBump bump={.touching=1};
+  int corner[4]={rd32(car+0x6c8)|rd32(car+0x590)|rd32(car+0x664),rd32(car+0x6cc)|rd32(car+0x5c4)|rd32(car+0x698),
+   rd32(car+0x6d0)|rd32(car+0x528)|rd32(car+0x5fc),rd32(car+0x6d4)|rd32(car+0x55c)|rd32(car+0x630)};
+  float v[3]={rdss(car+0x24),rdss(car+0x28),rdss(car+0x2c)};
+  /* The edge of our box the other car's corners crossed, and the edge of
+     its box ours did. It is found the way GetEventWork finds it. */
+  int flank=0;unsigned id=rd32(car+0xe84),other=0;
+  if(id<0x191)other=rd32(GVA(0x82745e4)+id*0x38);
+  for(int k=0;k<4;k++){
+   unsigned box=k==0?car+0x528:k==1?car+0x5fc:!other?0:k==2?other+0x528:other+0x714;
+   if(!box||(k==1&&rd8(car+0x4e9)<1)||(k==3&&rd8(other+0x4e9)<2))continue;
+   int hit[4],edge[4];
+   for(int i=0;i<4;i++){hit[i]=rd32(box+i*0x34);edge[i]=rd32(box+i*0x34+4);}
+   flank+=wtBumpEdges(hit,edge);
+  }
+  static Uint32 bumpAt;static WTWall wall;
+  if(SDL_GetTicks()-bumpAt>125){bump.touching=bump.flanked=1;wall.clear=0;}
+  bumpAt=SDL_GetTicks();
+  int bumps=bump.bumps;
+  wtBumpStep(&bump,1,rd8(car+6)&1,corner,flank>0,v,c.speed);
+  if(bump.bumps!=bumps)
+   fprintf(stderr,"[wheel] car hit %d, %s, push %+.0f, strength %.2f, %.0f km/h\n",bump.bumps,bump.flank?"side":"front or back",bump.side,bump.power,c.speed);
+  c.bumps=bump.bumps;c.bumpSide=bump.side;c.bumpPower=bump.power;c.bumpFlank=bump.flank;
+  int walls=wall.hits;
+  wtWallStep(&wall,1,rd8(car+6)&2,rd8(car+0x439),v,c.speed);
+  if(wall.hits!=walls)
+   fprintf(stderr,"[wheel] wall hit %d, push %+.0f, strength %.2f, %.0f km/h\n",wall.hits,wall.side,wall.power,c.speed);
+  c.walls=wall.hits;c.wallSide=wall.side;c.wallPower=wall.power;
   s.car=c;
  }
  if(wtPad(g_pad[slot]))s.steering=wtSteering(g_pad[slot])/32767.f;

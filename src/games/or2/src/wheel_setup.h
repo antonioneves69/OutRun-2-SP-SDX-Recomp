@@ -153,8 +153,8 @@ static void wtCycleOutput(WTDraft *d){
   return;
  }
  int g=d->p.gain;
- d->p.gain=g==0?5:g==5?10:g==10?20:0;
- d->notice=NULL;
+ d->p.gain=wtGains[(wtGainStep(g)+1)%WT_GAINS];
+ d->notice=d->p.gain>20?L"Strong. Lower the wheel driver's force first. F8 stops.":NULL;
 }
 static void wtSwitch(WTDraft drafts[WT_SLOTS],WTDraft *d,int i){
  if((unsigned)i>=WT_SLOTS||i==d->slot||d->button>=0||d->leverStep||d->gateStep)return;
@@ -183,6 +183,39 @@ static int wtFindGuid(const char *id){
  for(int i=0;i<SDL_NumJoysticks();i++)if(wtMatch(i,id))return i;
  return -1;
 }
+/* The opened device itself. Two entries of one wheel share a GUID. */
+static int wtOpened(SDL_Joystick *js){
+ if(js)for(int i=0;i<SDL_NumJoysticks();i++)
+  if(SDL_JoystickGetDeviceInstanceID(i)==SDL_JoystickInstanceID(js))return i;
+ return -1;
+}
+/* Before calibration, follow the entry whose steering responds. Reads input
+   only. Returns the device to switch to, or -1. */
+typedef struct {SDL_Joystick *js;int ix,ready,mine,other;Uint32 at;} WTTwin;
+static void wtTwinClose(WTTwin *t){
+ if(t->js)SDL_JoystickClose(t->js);
+ *t=(WTTwin){0};
+}
+static int wtTwinMoved(int mine,int mine0,int other,int other0){
+ return abs(other-other0)>3000&&abs(mine-mine0)<300;
+}
+static int wtTwinCheck(WTTwin *t,SDL_Joystick *js){
+ Uint32 now=SDL_GetTicks();
+ if(!t->js){
+  if(t->at&&!SDL_TICKS_PASSED(now,t->at))return -1;
+  t->at=now+1000;
+  int ix=wtOpened(js);
+  for(int j=0;j<SDL_NumJoysticks();j++)if(wtSibling(ix,j)){t->js=SDL_JoystickOpen(j);t->ix=j;break;}
+  t->ready=0;t->at=now+(t->js?500:1000);return -1;
+ }
+ if(!SDL_JoystickGetAttached(t->js)||SDL_JoystickNumAxes(t->js)<1||SDL_JoystickNumAxes(js)<1)return -1;
+ int mine=SDL_JoystickGetAxis(js,0),other=SDL_JoystickGetAxis(t->js,0);
+ if(!t->ready){
+  if(SDL_TICKS_PASSED(now,t->at)){t->ready=1;t->mine=mine;t->other=other;}
+  return -1;
+ }
+ return wtTwinMoved(mine,t->mine,other,t->other)?wtOpened(t->js):-1;
+}
 static void wtName(SDL_Joystick *j,wchar_t *name){
  const char *s=j?SDL_JoystickName(j):NULL;
  if(!s||!MultiByteToWideChar(CP_UTF8,0,s,-1,name,85))wcscpy(name,j?L"USB input":L"Offline");
@@ -199,7 +232,7 @@ static void wtAdjust(WTDraft *d,int dir){
  int *v[]={&p->range,&p->steerDead,&p->pedalDead,&p->spring,&p->damper};
  int step[]={5,1,1,5,5},lo[]={25,0,0,0,0},hi[]={100,15,15,100,100};
  int k=d->line;
- if(k==5){if(!d->noForce)p->gain=dir>0?(p->gain==0?5:p->gain==5?10:p->gain==10?20:0):(p->gain==0?20:p->gain==20?10:p->gain==10?5:0);return;}
+ if(k==5){if(!d->noForce){int s=wtGainStep(p->gain)+(dir>0?1:-1);p->gain=wtGains[s<0?0:s>=WT_GAINS?WT_GAINS-1:s];}return;}
  int x=*v[k]+dir*step[k];*v[k]=x<lo[k]?lo[k]:x>hi[k]?hi[k]:x;
 }
 static void wtTuneDraw(HDC dc,WTDraft *d){
@@ -216,7 +249,7 @@ static void wtTuneDraw(HDC dc,WTDraft *d){
    label(dc,439,y+5,18,0,on?NAVY:ICE,i==5&&!v[i]?(d->noForce?L"Unavailable":L"<   Off   >"):text);
  }
  fit(dc,86,553,18,478,ICE,d->line==0?L"50% reaches full lock in half the calibrated travel.":
-   d->line==5?(d->noForce?wtBlocked(d):p->gain?L"20% max. F8 stops game FFB until restart.":L"Game FFB off. Driver spring may still be felt."):L"Use the live meters to check your changes.");
+   d->line==5?(d->noForce?wtBlocked(d):p->gain?L"100% max. F8 stops game FFB until restart.":L"Game FFB off. Driver spring may still be felt."):L"Use the live meters to check your changes.");
 }
 /* The exchange file is one plain-text slot. It carries no path, device GUID,
    force enable bit or serial. Keep locally paired devices on import. */
@@ -507,12 +540,12 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
  WTDraft drafts[WT_SLOTS]={0},d;wtStart(&d,0);
  SDL_Joystick *box=NULL;char lastBox[33]={0};unsigned boxHeld=0;
  SDL_Joystick *js=NULL,*lever=NULL,*ped=NULL;char guid[33]={0},lastPed[33]={0},lastLever[33]={0};
- int requested=-1;wchar_t name[128]={0};
+ int requested=-1;wchar_t name[128]={0};WTTwin twin={0};
  unsigned held=0;
  int scanAgain=1,done=0,rc=0;
  while(!done){
    if(scanAgain){
-     int i=requested>=0?requested:wtFind();requested=-1;scanAgain=0;
+     int i=requested>=0?requested:wtPrefer(wtFind());requested=-1;scanAgain=0;wtTwinClose(&twin);
      if(i>=0&&(js=SDL_JoystickOpen(i))!=NULL){
        wtDeviceGuid(i,guid);wtStart(&d,SDL_JoystickNumAxes(js));
        const char *nm=SDL_JoystickName(js);
@@ -524,6 +557,12 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
    }
    SDL_PumpEvents();
    if(js&&!SDL_JoystickGetAttached(js)){SDL_JoystickClose(js);js=NULL;wtStart(&d,0);}
+   if(js&&!d.stage){
+     int live=wtTwinCheck(&twin,js);
+     if(live>=0){
+       wtTwinClose(&twin);SDL_JoystickClose(js);js=NULL;wtStart(&d,0);requested=live;scanAgain=1;continue;
+     }
+   }else wtTwinClose(&twin);
    if(box&&(strcmp(lastBox,d.p.box)||!SDL_JoystickGetAttached(box))){
      SDL_JoystickClose(box);box=NULL;boxHeld=0;
      if(d.bindingBox)d.button=-1;
@@ -575,9 +614,9 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
        continue;
      }
      if(key==SDLK_TAB&&d.button<0&&!d.leverStep&&!d.gateStep){
-       int i=wtNext(js?wtFindGuid(guid):-1,0,"","");
+       int i=wtNext(wtOpened(js),0,"","");
        if(i<0)i=wtNext(-1,0,"","");
-       if(i>=0&&(!js||!wtMatch(i,guid))){
+       if(i>=0&&(!js||i!=wtOpened(js))){
          if(js)SDL_JoystickClose(js);
          js=NULL;wtStart(&d,0);requested=i;scanAgain=1;break;
        }
@@ -609,7 +648,7 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
        WTProfile prev=d.p;wtStart(&d,d.n);
        d.slot=slot;d.saved=saved;d.model=model;d.noForce=noForce;wtDefaults(&d.p,model);
        if(key==SDLK_j){d.p=prev;d.p.gain=0;}
-       else wtSeedButtons(&d.p,wtFindGuid(guid));
+       else wtSeedButtons(&d.p,wtOpened(js));
        strcpy(d.p.pedals,prev.pedals);
        break;
      }
@@ -627,13 +666,13 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
        d.notice=L"S sequential / H pattern / K next device";break;
      }
      if(key==SDLK_s||key==SDLK_h){
-       wtReport(wtFindGuid(guid),js);
+       wtReport(wtOpened(js),js);
        d.leverStep=lever&&key==SDLK_s;d.gateStep=lever&&key==SDLK_h;
        d.notice=lever?NULL:L"Use K to choose a USB shifter.";
        continue;
      }
      if(key==SDLK_m){
-       d.notice=wtSeedButtons(&d.p,wtFindGuid(guid))?L"Button preset loaded. Enter saves. B remaps.":L"No button preset for this wheel. Use B to bind.";
+       d.notice=wtSeedButtons(&d.p,wtOpened(js))?L"Button preset loaded. Enter saves. B remaps.":L"No button preset for this wheel. Use B to bind.";
        continue;
      }
      if(key==SDLK_x){wtNextBox(&d,guid);break;}
@@ -646,7 +685,7 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
        if(*d.p.box&&(!strcmp(d.p.box,d.p.pedals)||!strcmp(d.p.box,d.p.shifter))){
          d.notice=L"Choose a separate device for the box with X.";continue;
        }
-       if(!wtValid(&d.p,d.n)||!wtSaveAt(guid,&d.p,d.slot)||!wtInstall(guid,&d.p)){
+       if(!wtValid(&d.p,d.n)||!wtSaveAt(guid,&d.p,d.slot)||!wtSaveEntry(guid,wtOpened(js))||!wtInstall(guid,&d.p)){
          d.notice=L"Could not save. Check the Local folder.";continue;
        }
        done=rc=1;
@@ -658,6 +697,7 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
     SDL_Delay(33);
    }
  }
+ wtTwinClose(&twin);
  if(box)SDL_JoystickClose(box);
  if(ped)SDL_JoystickClose(ped);
  if(lever)SDL_JoystickClose(lever);

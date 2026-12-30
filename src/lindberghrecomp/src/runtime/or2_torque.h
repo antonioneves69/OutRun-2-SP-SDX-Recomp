@@ -8,7 +8,7 @@ typedef struct {
 } WTFilter;
 typedef struct {float torque,wave,period,axis,centering,road,limited;} WTMix;
 static float wtClamp(float x){return fmaxf(-1.f,fminf(1.f,x));}
-static float wtLimit(void){return wt.gain>0&&wt.gain<=20?wt.gain*.01f:0;}
+static float wtLimit(void){return wt.gain>0&&wt.gain<=100?wt.gain*.01f:0;}
 static float wtAngle(int model,WTControl o,float position){
  return position*wtDegrees(model,o)*.5f*wt.range*.01f;
 }
@@ -66,7 +66,7 @@ static float wtEndStop(float position,int strength){
 static WTMix wtMix(WTFilter *f,int model,WTControl o,const WheelForces *in,
                    float pos,Uint32 now,Uint32 sample,int tune,float cap,int softwareWave){
  WTMix r={0};
- if(!wtOptionsOK(o)||!isfinite(cap)||!isfinite(in->pace)||!isfinite(in->assist)||cap<=0||cap>.201f||!isfinite(pos)||fabsf(pos)>1.001f||
+ if(!wtOptionsOK(o)||!isfinite(cap)||!isfinite(in->pace)||!isfinite(in->assist)||cap<=0||cap>1.001f||!isfinite(pos)||fabsf(pos)>1.001f||
     !isfinite(in->tyre)||!isfinite(in->constant)||!isfinite(in->spring)||!isfinite(in->centre)||
     !isfinite(in->saturation)||!isfinite(in->damper)||!isfinite(in->sine)||!isfinite(in->period)){
   *f=(WTFilter){0};return r;

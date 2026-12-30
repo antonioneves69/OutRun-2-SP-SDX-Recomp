@@ -39,3 +39,7 @@ FFB-Lab.exe links SDL 2.32.10 statically. See [the SDL license](SDL2-LICENSE.txt
 ## Wheel Test 13
 
 Existing force feedback notices continue to apply. USB identification references include the [KD3 Linux driver patch](https://lkml.iu.edu/2612.1/09266.html), the [Simucube Link documentation](https://docs.simucube.com/Developers/Simucube%20Link.html) and the [Link Hub hardware reference](https://docs.librecorsa.org/porting/wheel-hardware/). Support is experimental and unaffiliated with the manufacturers.
+
+## Tuned wheel fork
+
+Based on davidptrssvea's Wheel Test 13 R2. Changes: detection of two-entry Fanatec wheels, wall contact and road surface flags, car and wall hit effects, centring during hits, and a force limit up to 100%. The changes to or2_wheel.h retain the CC BY-NC-SA 4.0 terms above. All existing notices continue to apply. Not affiliated with or endorsed by davidptrssvea. The FFB-Lab.exe in this fork links SDL 2.30.11 statically.
