@@ -1,5 +1,5 @@
-OUTRUN 2 SP SDX     /     RATTEST 17
-Windows x64, experimentell version baserad på Wheel Test 16.
+OUTRUN 2 SP SDX     /     RATTEST 18
+Windows x64, experimentell version baserad på Wheel Test 17.
 
 TEST I SEX STEG
 1. Packa upp Portable-win64 i en ny mapp och kör Setup.cmd.
@@ -8,7 +8,7 @@ TEST I SEX STEG
    Start.exe → W. Kontrollera styrning och pedaler utan kraft.
    På CSL DD växlar Tab mellan enheterna. Spara rätt val med Enter.
 3. Efter kalibreringen väljer F startstyrka. Börja med 5 % och
-   spara med Enter. Kontrollera Wheel Test 17 i Local/runtime.log.
+   spara med Enter. Kontrollera Wheel Test 18 i Local/runtime.log.
 4. Kör Single Player med Physics och samma rattutslag
    som i drivrutinen. KD3 använder Direct Drive. Välj Tyre feel → Medium och Apply settings.
 5. Testa en kurva. Vill du ha mer motstånd, höj Corner resistance
@@ -16,7 +16,23 @@ TEST I SEX STEG
 6. Om ratten känns förutsägbar kan du jämföra två nivåer på Race
    strength. Behåll övriga värden. Avbryt vid oväntade rörelser.
 
-NYTT I RATTEST 17
+NYTT I RATTEST 18
+R3 och Simucube Link kan nu prova DirectInput även om enheten rapporterar
+två kraftaxlar. Endast en verifierad X/Y-kombination godtas i så fall.
+Stanna vid Unavailable och tryck S i FFB Lab. Dela FFB-report-NNN.txt
+efter granskning. FFB-input-NNN.txt gäller enbart inmatning.
+
+Puls på 20 % är ett engångsval. Fäst ratten, håll låg kraft i basen och
+ha nödstopp nära. Börja med en full puls på 2 % med bekräftad uppspelning.
+På Link krävs också att du känt pulsen och markerat Y. Släpp mellanslag,
+tryck T och läs varningen. Vänta minst en sekund och bekräfta med F10.
+Håll mellanslag en gång inom tio sekunder. Släpp för att stoppa, K avbryter
+före start. Grundnivån återställs. Spelets kraftgräns påverkas inte.
+
+Föregående spellogg sparas i Local/runtime.previous.log. Delad skärm
+har separata versus-p1.previous.log och versus-p2.previous.log.
+
+FRÅN RATTEST 17
 KD3 i PC-läge (10f5:7130) använder DirectInput för styrningens X-axel.
 I FFB Lab är bara metod 3 tillgänglig. Spelet visar Direct Drive även
 om en äldre inställning angav Enhanced. Basens centrering lämnas orörd.
@@ -81,7 +97,7 @@ FLER TESTVERKTYG
   panelens bindningar i utkastet. V binder panelen. B binder ratten.
   Esc avslutar knappvalet och Enter i förhandsvisningen sparar.
 - Simucube Link kräver verifierad X-axel och Direct Drive. Använd
-  Safe mode. Endast metod 3 vid 2 % i labbet. Spelet tillåter 0 eller 5 %.
+  Safe mode. Metod 3 i labbet med grundnivå 2 %. Spelet tillåter 0 eller 5 %.
 • FFB-Lab.exe kan köras helt separat utan spelfiler. Stäng spelet först.
   Välj låg styrka i drivrutinen och börja med verktygets gräns på 2 %.
   Följ anvisningarna för mittläge, vänster, höger och mittläge.

@@ -8,6 +8,7 @@ set "LINDBERGH_REGION=1"
 set "LINDBERGH_COUNTRY=1"
 set "LINDBERGH_RAW_MOUSE=0"
 set "LINDBERGH_UNPACED=0"
+if exist "%OR2_ROOT%runtime.log" copy /y "%OR2_ROOT%runtime.log" "%OR2_ROOT%runtime.previous.log" >nul
 :launch
 "%OR2_ROOT%win64\or2.exe" Jennifer_VGA >"%OR2_ROOT%play.log" 2>"%OR2_ROOT%runtime.log"
 set "OR2_EXIT=%errorlevel%"

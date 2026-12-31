@@ -25,18 +25,35 @@ static BOOL CALLBACK wtDIEnumerate(const DIDEVICEINSTANCEW *info,void *user){
 }
 /* EnumObjects reports native offsets. DIJOFS_X belongs to the application's
    data format. Resolve that offset once, then match the actual object ID. */
-typedef struct {DWORD id;int count,x,y,kd3;} WTAxes;
+#ifndef WT_DI_TRACE
+#define WT_DI_TRACE(...) do{fprintf(stderr,"[wheel] " __VA_ARGS__);fprintf(stderr,"\n");}while(0)
+#endif
+typedef struct {DWORD id;int count,x,y,kd3,paired,strictX;} WTAxes;
+static int wtDIPairModel(unsigned vid,unsigned pid){
+ return (vid==0x346e&&pid==5)||(vid==0x16d0&&pid==0x0d66);
+}
+static int wtDISameAxis(DWORD a,DWORD b){
+ return (a&DIDFT_AXIS)&&(b&DIDFT_AXIS)&&DIDFT_GETTYPE(a)==DIDFT_GETTYPE(b)&&
+        DIDFT_GETINSTANCE(a)==DIDFT_GETINSTANCE(b);
+}
 static int wtDIAxesValid(const WTAxes *a){
- return a->x==1&&(a->kd3?(a->count==2&&a->y==1):a->count==1);
+ if(a->x!=1)return 0;
+ if(a->count==1)return !a->kd3;
+ return (a->kd3||a->paired)&&a->count==2&&a->strictX&&a->y==1;
 }
 static BOOL CALLBACK wtDIActuator(const DIDEVICEOBJECTINSTANCEW *a,void *user){
  WTAxes *axes=user;
  if((a->dwType&DIDFT_FFACTUATOR)||(a->dwFlags&DIDOI_FFACTUATOR)){
   axes->count++;
-  if(a->dwType==axes->id&&IsEqualGUID(&a->guidType,&GUID_XAxis)&&
-     (!axes->kd3||(a->wUsagePage==1&&a->wUsage==48)))axes->x++;
-  if(a->dwType!=axes->id&&IsEqualGUID(&a->guidType,&GUID_YAxis)&&
-     a->wUsagePage==1&&a->wUsage==49)axes->y++;
+  int x=IsEqualGUID(&a->guidType,&GUID_XAxis),y=IsEqualGUID(&a->guidType,&GUID_YAxis);
+  WT_DI_TRACE("actuator %d / %s / id %08lx / flags %08lx / usage %u:%u",
+     axes->count,x?"X":y?"Y":"other",a->dwType,a->dwFlags,a->wUsagePage,a->wUsage);
+  if(wtDISameAxis(a->dwType,axes->id)&&x){
+   axes->x++;
+   axes->strictX=(a->dwFlags&DIDOI_FFACTUATOR)&&a->wUsagePage==1&&a->wUsage==48;
+  }
+  if((a->dwType&DIDFT_AXIS)&&DIDFT_GETINSTANCE(a->dwType)!=DIDFT_GETINSTANCE(axes->id)&&y&&
+     (a->dwFlags&DIDOI_FFACTUATOR)&&a->wUsagePage==1&&a->wUsage==49)axes->y++;
  }
  return DIENUM_CONTINUE;
 }
@@ -92,7 +109,7 @@ static HRESULT wtDIStage(WTNative *n,DIEFFECT *fx){
 }
 static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *path){
  WTMatch match={.product=MAKELONG(vid,pid)};
- WTAxes axes={.kd3=vid==0x10f5&&pid==0x7130};
+ WTAxes axes={.kd3=vid==0x10f5&&pid==0x7130,.paired=wtDIPairModel(vid,pid)};
  DIDEVCAPS caps={.dwSize=sizeof caps};
  DIEFFECTINFOW info={.dwSize=sizeof info};
  DWORD axis=DIJOFS_X;LONG direction=1;
@@ -134,16 +151,21 @@ static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *p
  }
  axes.id=x.dwType;
  WT_DI("actuators",IDirectInputDevice8_EnumObjects(dev,wtDIActuator,&axes,DIDFT_AXIS|DIDFT_FFACTUATOR));
- if(!wtDIAxesValid(&axes)){why="ambiguous steering actuator";goto fail;}
+ WT_DI_TRACE("X id %08lx / flags %08lx / usage %u:%u / actuators %d X %d Y %d",
+    x.dwType,x.dwFlags,x.wUsagePage,x.wUsage,axes.count,axes.x,axes.y);
+ if(!wtDIAxesValid(&axes)){why="ambiguous steering actuator";hr=E_INVALIDARG;goto fail;}
+ if(axes.count==2&&(!(x.dwFlags&DIDOI_FFACTUATOR)||x.wUsagePage!=1||x.wUsage!=48)){
+  why="unverified paired X";hr=E_INVALIDARG;goto fail;
+ }
  WT_DI("constant force support",IDirectInputDevice8_GetEffectInfo(dev,&info,&GUID_ConstantForce));
  if(!(info.dwStaticParams&DIEP_DURATION)){why="no finite duration";goto fail;}
  WT_DI("exclusive access",IDirectInputDevice8_SetCooperativeLevel(dev,win,DISCL_EXCLUSIVE|DISCL_FOREGROUND));
  /* Do not increase the device's global gain or change its steering range. */
  HRESULT centre=E_FAIL;
  DIEFFECT actual={.dwSize=sizeof actual,.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTOFFSETS};
- if(axes.kd3){
+ if(axes.count==2){
   n->byID=1;axis=axes.id;fx.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTIDS;
-  WT_DI("KD3 zero X readback",wtDIStage(n,&fx));
+  WT_DI("paired zero X readback",wtDIStage(n,&fx));
   WT_DI("acquire",IDirectInputDevice8_Acquire(dev));
   WT_DI("download zero X",IDirectInputEffect_Download(n->effect));
   if(hr==DI_DOWNLOADSKIPPED)goto fail;
@@ -156,15 +178,16 @@ static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *p
   if(!actual.dwDuration||actual.dwDuration>WT_LEASE_US){why="invalid device expiry";goto fail;}
  }
  fprintf(stderr,"[wheel] DirectInput %04x:%04x X id %08lx / %d actuators, duration %lu us, autocentre %s\n",
-   vid,pid,axes.id,axes.count,actual.dwDuration,axes.kd3?"unchanged":SUCCEEDED(centre)?"off requested":"unknown");
+   vid,pid,axes.id,axes.count,actual.dwDuration,n->byID?"unchanged":SUCCEEDED(centre)?"off requested":"unknown");
  /* Only update a playing effect when the driver advertises it.
     Schedule renewal at half the duration reported by the driver. */
  n->renewMs=actual.dwDuration/2000;
  n->continuous=!!(info.dwDynamicParams&DIEP_TYPESPECIFICPARAMS)&&n->renewMs>=10;
  fprintf(stderr,"[wheel] DirectInput dynamic magnitude %d / renewal %lu ms\n",n->continuous,n->renewMs);
+ WT_DI_TRACE("DirectInput Ready / verified X / %d actuator(s) / %s",axes.count,n->byID?"single X readback":"single X");
  n->lastStatus=-1;return 1;
 fail:
- fprintf(stderr,"[wheel] DirectInput unavailable: %s (%08lx), no output\n",why,(unsigned long)hr);
+ WT_DI_TRACE("DirectInput unavailable: %s (%08lx), no output",why,(unsigned long)hr);
  wtDIRelease(n);return 0;
  #undef WT_DI
 }

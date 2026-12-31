@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 17 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 18 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -293,6 +293,29 @@ static void outputTests(void){
   if(i==4)y.dwType=id;
   wtDIActuator(&bad,&a);wtDIActuator(&y,&a);assert(!wtDIAxesValid(&a));
  }
+ assert(wtDIPairModel(0x346e,5)&&wtDIPairModel(0x16d0,0x0d66));
+ assert(!wtDIPairModel(0x346e,0x0001)&&!wtDIPairModel(0x16d0,0x0f52));
+ for(int fault=0;fault<10;fault++){
+  WTAxes a={.id=id,.paired=1};
+  DIDEVICEOBJECTINSTANCEW x=axis,second=axis;
+  second.guidType=GUID_YAxis;second.dwType=id+256;second.wUsage=49;
+  if(fault==1)x.wUsage=50;
+  if(fault==2)second.wUsagePage=2;
+  if(fault==3)second.dwType=id;
+  if(fault==4)second.guidType=GUID_XAxis;
+  if(fault==5)x.dwType+=512;
+  if(fault==6)second.dwFlags=0;
+  if(fault==7)x.dwFlags=0;
+  if(fault==8)wtDIActuator(&second,&a);
+  if(fault==9)x.dwType&=~DIDFT_FFACTUATOR;
+  wtDIActuator(&second,&a);wtDIActuator(&x,&a);
+  assert(wtDIAxesValid(&a)==(fault==0||fault==9));
+ }
+ for(int j=0;j<64;j++){
+  WheelForces base={.spring=(j&32)?.15f:0,.saturation=.10f};
+  assert(wtNeedsMenuSpring(j&1,j&2,j&4,j&8,j&16,base)==(j==29));
+ }
+ puts("PASS paired R3/Link ID and HID usage, duplicate rejection and menu spring gates");
  testKD3Stage();
  WTControl prefs={.method=WT_DIRECT,.boost=2};
  wtKD3Only=1;wtSharedMethod=WT_ENHANCED;

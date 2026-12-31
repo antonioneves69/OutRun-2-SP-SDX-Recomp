@@ -8,7 +8,7 @@ mock=r"""
 static Uint32 tick;
 static int focus=1,pressed=1,attached=1,calls,stopped,failure,rawX;
 static int send(float torque){
- assert(active&&focus&&attached&&held&&pressed&&!cut&&fabsf(torque)<=limit*.01f+.000001f);
+ assert(active&&focus&&attached&&held&&pressed&&!cut&&fabsf(torque)<=testLimit*.01f+.000001f);
  calls++;return !failure;
 }
 #define GetForegroundWindow() (focus?hwnd:NULL)
@@ -25,7 +25,7 @@ static int send(float torque){
 #define wtCanForce(i) 1
 #define SDL_GetTicks() tick
 #define wtDIAxis(n,r) (*(r)=rawX,1)
-#define wtDIWrite(n,t,l,now) send(t)
+#define wtDIWrite(n,t,l,now) (assert((l)==testLimit),native.running=1,native.lastStatus=1,send(t))
 #define wtDIStop(n) (stopped++,1)
 #define wtDIRelease(n) memset(n,0,sizeof *n)
 #define wtDIOpen(n,w,v,p,path) (native.effect=(void*)1,1)
@@ -42,7 +42,7 @@ static int send(float torque){
 #define SDL_HapticRunEffect(h,i,k) 0
 #define SDL_HapticGetEffectStatus(h,i) 1
 """
-src=src.replace('static void record(',mock+'\nstatic void record(')
+src=src.replace('static void record(const char *fmt,...){',mock+'\nstatic void record(const char *fmt,...){')
 src=src[:src.index('static HFONT title,')]+r"""
 int main(void){
  hwnd=(HWND)1;js=(SDL_Joystick*)1;
@@ -73,7 +73,7 @@ int main(void){
   for(int i=0;i<60;i++){tick+=10;step();}
   assert(!active&&stopped==1);
   assert(calls==(reason==0?(k?54:15):reason==5?2:1));
-  assert(peak<=limit*100);
+  assert(testLimit==l&&peak<=testLimit*100);
  }
  stage=4;held=pressed=cut=active=calls=0;focus=attached=1;resetLimit();
  key(SDLK_l);assert(limit==5);key(SDLK_l);assert(proposed==10);
@@ -94,7 +94,35 @@ int main(void){
  key(SDLK_l);key(SDLK_1);key(SDLK_2);assert(method==NATIVE&&limit==2);
  method=X_AXIS;assert(!connectOutput());method=NATIVE;limit=5;assert(!connectOutput());
  limit=2;assert(connectOutput());finish("done");
- puts("PASS Link restricted to native X and 2% lab limit");
+ puts("PASS Link requires native X and base limit 2%");
+ for(int reason=0;reason<9;reason++){
+  resetLimit();kind=cut=pressed=held=active=stopAt=rawX=calls=failure=0;
+  stage=4;attached=focus=1;vid=0x16d0;pid=0x0d66;
+  key(SDLK_t);assert(!proposed&&!pulseOnce);
+  pressed=1;key(SDLK_SPACE);assert(active&&testLimit==2);
+  for(int j=0;j<16;j++){tick+=10;step();}
+  assert(!active&&lowPulseOK&&peak<=200);
+  pressed=held=0;key(SDLK_t);assert(!proposed);
+  key(SDLK_y);key(SDLK_t);assert(proposed==20&&quickRequest);
+  int before=calls;
+  key(SDLK_F10);assert(!pulseOnce);
+  tick+=1001;
+  if(reason==1){key(SDLK_k);assert(!proposed&&!pulseOnce);continue;}
+  if(reason==2){pressed=1;key(SDLK_F10);assert(!pulseOnce);continue;}
+  key(SDLK_F10);assert(pulseOnce&&limit==2&&!active&&calls==before);
+  if(reason==3){tick+=10000;expirePulse();assert(!pulseOnce);continue;}
+  if(reason==4){key(SDLK_c);assert(!pulseOnce&&!kind);continue;}
+  if(reason==5){resetLimit();assert(!pulseOnce&&!lowPulseOK);continue;}
+  pressed=1;key(SDLK_SPACE);assert(active&&testLimit==20&&!pulseOnce);
+  tick+=10;step();assert(peak==2000);
+  if(reason==6)focus=0;
+  if(reason==7)key(SDLK_F8);
+  if(reason==8)pressed=0;
+  for(int j=0;j<20;j++){tick+=10;step();}
+  assert(!active&&!lowPulseOK&&limit==2&&!pulseOnce&&peak<=2000);
+  assert(calls-before==(reason==0?15:1));
+ }
+ puts("PASS Link 20 percent one-shot, confirmation, expiry, cancellation and reset");
  puts("PASS FFB Lab: 294 scenarios, 3 backends, 2 tests, 7 limits, release, focus, unplug, F8, failed write, timer gap and wrap");
  return 0;
 }

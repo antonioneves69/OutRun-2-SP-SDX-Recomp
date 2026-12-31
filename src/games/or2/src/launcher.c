@@ -57,6 +57,11 @@ static int runSession(int action){
    SetEnvironmentVariableW(L"OR2_SEAT",i?L"2":L"1");
    SetEnvironmentVariableW(L"LINDBERGH_NVRAM",nv);
    if(probe)SetEnvironmentVariableW(L"OR2_MENU_TEST",*testFrame&&i==(getenv("OR2_TEST_P2")?1:0)?testFrame:NULL);
+   if(!probe){
+    wchar_t previous[MAX_PATH];
+    int len=swprintf(previous,MAX_PATH,L"%ls\\versus-p%d.previous.log",base,i+1);
+    if(len>0&&len<MAX_PATH)CopyFileW(log,previous,FALSE);
+   }
    SECURITY_ATTRIBUTES sa={sizeof sa,NULL,TRUE};
    HANDLE file=CreateFileW(log,GENERIC_WRITE,FILE_SHARE_READ,&sa,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
    HANDLE input=CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,0,NULL);

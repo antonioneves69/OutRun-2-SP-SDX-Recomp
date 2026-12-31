@@ -906,6 +906,9 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
 }
 /* Held lightly in the centre. Each move of the menu knocks against the turn
    that made it, or from alternate sides when the wheel is straight. */
+static int wtNeedsMenuSpring(int menu,int race,int activeDriver,int method,int force,WheelForces f){
+ return menu&&!race&&activeDriver&&method&&force>0&&(f.spring<=0||f.saturation<=0);
+}
 static WheelForces menuForces(const WheelFrame *s,Uint32 now){
  WheelForces f={0};
  float steer=share(s->force,defaults.force),master=share(s->vibration,defaults.vibration);
@@ -953,6 +956,10 @@ static int wheelStep(const WheelFrame *s,Uint32 now){
   if(b.page>=0&&b.next<wait)wait=b.next<1?1:b.next;
   if(s->source==FEEL_ORIGINAL){
    f=boardForces(s,&b);
+   /* Some selection pages publish no spring. Use the existing light
+      menu force only for the active driver and never in a race. */
+   if(wtNeedsMenuSpring(s->menu,s->race,slot==s->slot,s->method,s->force,f))
+    f=menuForces(s,now);
    if(s->method&&s->race&&b.page>=0&&b.page<12)wtYield(&f,fabsf(b.knock)*2.5f);
   }
   else if(s->race){
