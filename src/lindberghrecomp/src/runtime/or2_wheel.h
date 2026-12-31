@@ -401,12 +401,13 @@ static void wtRecord(Wheel *w,float axis,float shake,float angle,int test){
  }
 }
 static int wtNativeSend(Wheel *w,float torque,Uint32 now,float pos,int ceiling){
- int raw;
- int read=torque!=0&&wtDIAxis(&w->native,&raw);
- int match=read&&fabsf(wtSteer(&wt,raw)/32767.f-pos)<=.15f;
- if(read&&wtDIWaiting(&w->native,raw,match))torque=0;
+ int raw=0,read=wtDIAxis(&w->native,&raw); /* without force too, to know where it was */
+ float here=read?wtSteer(&wt,raw)/32767.f:0;
+ int match=read&&wtDIMatch(&w->native,here,pos,now);
+ if(torque!=0&&read&&wtDIWaiting(&w->native,raw,match))torque=0;
  else if(torque!=0&&!match){
-  fprintf(stderr,"[wheel] DirectInput axis lost or out of sync with SDL, stopping output\n");
+  if(read)fprintf(stderr,"[wheel] DirectInput axis out of sync with SDL, stopping output / DirectInput %+.3f SDL %+.3f\n",here,pos);
+  else fprintf(stderr,"[wheel] DirectInput axis lost, stopping output / %08lx\n",(unsigned long)w->native.readError);
   w->driver=-2;SDL_AtomicSet(&wheelCut,1);wtHalt(w);return 0;
  }
  if(!wtDIWrite(&w->native,torque,ceiling,now)){

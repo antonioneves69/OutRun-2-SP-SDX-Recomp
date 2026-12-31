@@ -367,7 +367,8 @@ static void outputTests(void){
   for(int i=0;i<50;i++){now+=10;wtMixSend(0,&in,4,at,now);assert(!written&&!wheelCut.value&&!w->native.starts&&w->native.waiting);}
   axisValue=(int)(at*32767);now+=10;wtMixSend(0,&in,4,at,now);
   assert(written*side>0&&!wheelCut.value&&!w->native.waiting);
-  axisValue=0;now+=10;wtMixSend(0,&in,4,at,now);assert(!written&&wheelCut.value); /* back to a dead centre: a fault */
+  axisValue=0;now+=10;wtMixSend(0,&in,4,at,now);assert(!wheelCut.value); /* it was there a moment ago */
+  now+=201;wtMixSend(0,&in,4,at,now);assert(!written&&wheelCut.value); /* still a dead centre: a fault */
   /* The first report disagrees: a fault, not a wait. */
   w=native(1);now+=10;wtMixSend(0,&in,4,at,now);assert(!wheelCut.value);
   axisValue=-(int)(at*32767);now+=10;wtMixSend(0,&in,4,at,now);assert(!written&&wheelCut.value);
@@ -379,6 +380,30 @@ static void outputTests(void){
   assert(acquires==1&&!written&&!wheelCut.value&&w->native.waiting);
  }
  puts("PASS DirectInput waits for the first steering report, then cuts on any mismatch");
+ /* Lock to lock with SDL behind by a slow frame. +-1 is +-135 degrees. */
+ for(int speed=200;speed<=2000;speed+=200)for(int late=0;late<=60;late+=20)for(int side=-1;side<=1;side+=2){
+  float track[400];int force=0;
+  w=native(1);
+  for(int i=0;i<400;i++){
+   float t=i*.005f*speed/135.f,phase=fmodf(t+1,4);
+   track[i]=side*(phase<2?phase-1:3-phase);
+   axisValue=(int)(track[i]*32767);now+=5;
+   int then=i-late/5;then-=then%3; /* a frame lasts about three sends */
+   wtMixSend(0,&in,4,track[then<0?0:then],now);force|=written;
+   assert(!wheelCut.value);
+  }
+  assert(force);
+  /* SDL stops while the wheel goes on, or the other way round. */
+  for(int dead=0;dead<2;dead++){
+   w=native(1);int i=0;
+   for(;i<100&&!wheelCut.value;i++){
+    float moving=side*fminf(.9f,i*.01f);
+    axisValue=(int)((dead?0:moving)*32767);now+=5;wtMixSend(0,&in,4,dead?moving:.05f*side,now);
+   }
+   assert(wheelCut.value&&!written&&i<=(dead?20:65));
+  }
+ }
+ puts("PASS DirectInput keeps quick turns up to 2000 deg/s and still cuts a stuck axis");
  for(int cause=0;cause<5;cause++){
   w=native(0);assert(wheelTest(0,1,6)==3&&written>0);
   now+=100;simulatedSteer=-2500;wtWatchTest();assert(written<0&&written>=-500);

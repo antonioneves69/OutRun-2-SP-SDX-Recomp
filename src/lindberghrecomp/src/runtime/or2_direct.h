@@ -4,6 +4,7 @@
 #define DIRECTINPUT_VERSION 0x0800
 #endif
 #include <dinput.h>
+enum {WT_TRAIL=64,WT_TRAIL_MS=200}; /* the sender runs at up to 200 Hz */
 typedef struct {
  IDirectInput8W *api;
  IDirectInputDevice8W *device;
@@ -12,6 +13,9 @@ typedef struct {
  DWORD statusAt,renewed,renewMs;
  int continuous,byID;
  int seen,waiting;                /* a real steering position since Acquire */
+ struct {float pos;DWORD at;} trail[WT_TRAIL]; /* where the wheel was lately */
+ unsigned steps;
+ HRESULT readError;
  LONG previous;
  unsigned starts,updates;
  LONG low,high;
@@ -198,16 +202,29 @@ fail:
 static int wtDIAxis(WTNative *n,int *raw){
  DIJOYSTATE2 state={0};
  if(!n->device||n->low>=n->high)return 0;
- HRESULT hr=IDirectInputDevice8_Poll(n->device);
+ HRESULT hr=n->readError=IDirectInputDevice8_Poll(n->device);
  if(FAILED(hr)&&!n->running&&(hr==DIERR_INPUTLOST||hr==DIERR_NOTACQUIRED)){
   if(FAILED(IDirectInputDevice8_Acquire(n->device)))return 0;
-  n->seen=0;
-  hr=IDirectInputDevice8_Poll(n->device);
+  n->seen=0;n->steps=0;
+  hr=n->readError=IDirectInputDevice8_Poll(n->device);
  }
- if(FAILED(hr)||FAILED(IDirectInputDevice8_GetDeviceState(n->device,sizeof state,&state))||
+ if(FAILED(hr)||FAILED(n->readError=IDirectInputDevice8_GetDeviceState(n->device,sizeof state,&state))||
     state.lX<n->low||state.lX>n->high)return 0;
  *raw=(int)(((double)state.lX-n->low)*65535.0/((double)n->high-n->low)+0.5)-32768;
  return 1;
+}
+/* DirectInput is read now, SDL's position is as old as the last game frame and
+   its input poll. In a quick turn the wheel is well past it. So SDL agrees if
+   the wheel was there a moment ago. An axis that stops still falls behind. */
+static int wtDIMatch(WTNative *n,float here,float sdl,DWORD now){
+ float low=here,high=here;
+ for(unsigned i=0;i<n->steps&&i<WT_TRAIL;i++)if(now-n->trail[i].at<=WT_TRAIL_MS){
+  low=fminf(low,n->trail[i].pos);high=fmaxf(high,n->trail[i].pos);
+ }
+ unsigned slot=n->steps++%WT_TRAIL;
+ n->trail[slot].pos=here;n->trail[slot].at=now;
+ if(n->steps>=2*WT_TRAIL)n->steps-=WT_TRAIL;
+ return sdl>=low-.15f&&sdl<=high+.15f;
 }
 /* Some wheels report only when they move. Until then DirectInput gives the
    middle of the range, wherever the wheel is, while SDL knows the position.
