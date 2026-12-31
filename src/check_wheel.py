@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 16 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 17 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -238,10 +238,66 @@ static Wheel *native(int live){
  written=writeFail=motorStops=readStatus=stopFail=0;
  return w;
 }
+static int wrongReadback,staged;
+static HRESULT WINAPI stageDI(IDirectInputEffect *e,LPCDIEFFECT p,DWORD flags){
+ assert(flags==(DIEP_ALLPARAMS|DIEP_NODOWNLOAD));
+ assert(p->dwFlags==(DIEFF_OBJECTIDS|DIEFF_CARTESIAN)&&p->cAxes==1&&p->rgdwAxes[0]==0x01000002);
+ assert(!((DICONSTANTFORCE*)p->lpvTypeSpecificParams)->lMagnitude);
+ staged++;return DI_OK;
+}
+static HRESULT WINAPI readDI(IDirectInputEffect *e,LPDIEFFECT p,DWORD flags){
+ assert(staged&&p->cAxes==2&&p->dwFlags==(DIEFF_OBJECTIDS|DIEFF_CARTESIAN));
+ p->cAxes=wrongReadback==1?2:1;p->rgdwAxes[0]=wrongReadback==2?0x01000102:0x01000002;
+ p->rglDirection[0]=wrongReadback==3?-1:1;p->dwDuration=wrongReadback==4?INFINITE:100000;
+ p->dwGain=wrongReadback==5?1:10000;p->dwTriggerButton=wrongReadback==6?0:DIEB_NOTRIGGER;
+ ((DICONSTANTFORCE*)p->lpvTypeSpecificParams)->lMagnitude=wrongReadback==7?1:0;
+ if(wrongReadback==8)p->cbTypeSpecificParams=0;
+ return wrongReadback==9?E_FAIL:DI_OK;
+}
+static HRESULT WINAPI createDI(IDirectInputDevice8W *d,REFGUID type,LPCDIEFFECT p,LPDIRECTINPUTEFFECT *e,LPUNKNOWN outer){
+ assert(!p&&!outer&&IsEqualGUID(type,&GUID_ConstantForce));*e=&mockDI;return DI_OK;
+}
+static void testKD3Stage(void){
+ DWORD id=0x01000002;LONG dir=1;DICONSTANTFORCE zero={0};
+ DIEFFECT def={.dwSize=sizeof def,.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTIDS,.cAxes=1,
+ .rgdwAxes=&id,.rglDirection=&dir,.cbTypeSpecificParams=sizeof zero,.lpvTypeSpecificParams=&zero,
+ .dwDuration=100000,.dwTriggerButton=DIEB_NOTRIGGER,.dwGain=10000};
+ deviceOps.CreateEffect=createDI;operations.SetParameters=stageDI;operations.GetParameters=readDI;
+ for(wrongReadback=0;wrongReadback<10;wrongReadback++){
+  WTNative n={.device=&testDevice,.byID=1};staged=0;
+  assert(SUCCEEDED(wtDIStage(&n,&def))==(wrongReadback==0));assert(staged==1&&!written&&!acquires);
+ }
+ operations.SetParameters=sendDI;
+ WTNative n={.effect=&mockDI,.byID=1,.continuous=1,.renewMs=50};
+ assert(wtDIWrite(&n,.8f,10,1)&&written==-1000);
+ assert(wtDIWrite(&n,-.8f,10,25)&&written==1000&&n.updates==1);
+ assert(wtDIWrite(&n,-.8f,10,51)&&n.starts==2);
+ assert(wtDIWrite(&n,0,10,52)&&!written&&!n.running);
+}
 static void outputTests(void){
- WTAxes axes={0};DIDEVICEOBJECTINSTANCEW axis={.dwFlags=DIDOI_FFACTUATOR,.dwOfs=DIJOFS_X,.guidType=GUID_XAxis};
- wtDIActuator(&axis,&axes);assert(axes.count==1&&axes.x==1);
- axis.dwOfs=DIJOFS_Y;wtDIActuator(&axis,&axes);assert(axes.count==2&&axes.x==1);
+ const DWORD id=0x01000002;
+ WTAxes axes={.id=id};DIDEVICEOBJECTINSTANCEW axis={.dwFlags=DIDOI_FFACTUATOR,.dwType=id,
+  .dwOfs=8,.guidType=GUID_XAxis,.wUsagePage=1,.wUsage=48};
+ wtDIActuator(&axis,&axes);assert(wtDIAxesValid(&axes));
+ axes.kd3=1;assert(!wtDIAxesValid(&axes));
+ DIDEVICEOBJECTINSTANCEW y=axis;y.dwOfs=12;y.guidType=GUID_YAxis;y.dwType=id+256;y.wUsage=49;
+ wtDIActuator(&y,&axes);assert(wtDIAxesValid(&axes));
+ axes.kd3=0;assert(!wtDIAxesValid(&axes));axes.kd3=1;
+ wtDIActuator(&axis,&axes);assert(!wtDIAxesValid(&axes));
+ for(int i=0;i<5;i++){
+  WTAxes a={.id=id,.kd3=1};DIDEVICEOBJECTINSTANCEW bad=axis;
+  if(i==0)bad.dwType+=512;
+  if(i==1)bad.wUsage=49;
+  if(i==2)bad.wUsagePage=2;
+  if(i==3)bad.guidType=GUID_YAxis;
+  if(i==4)y.dwType=id;
+  wtDIActuator(&bad,&a);wtDIActuator(&y,&a);assert(!wtDIAxesValid(&a));
+ }
+ testKD3Stage();
+ WTControl prefs={.method=WT_DIRECT,.boost=2};
+ wtKD3Only=1;wtSharedMethod=WT_ENHANCED;
+ assert(wtForDisk(prefs).method==WT_ENHANCED&&wtForDisk(prefs).boost==2);
+ wtKD3Only=0;assert(wtForDisk(prefs).method==WT_DIRECT);
  WTMatch m={.product=42};DIDEVICEINSTANCEW dev={0};
  wtDIEnumerate(&dev,&m);assert(!m.matches);dev.guidProduct.Data1=42;
  wtDIEnumerate(&dev,&m);wtDIEnumerate(&dev,&m);assert(m.matches==2);
@@ -488,7 +544,8 @@ static void kerbTests(void){
 }
 static void centringTests(void){
  assert(wtNewMethod(300)==1&&wtNewMethod(923)==1&&wtNewMethod(WT_RS50)==1);
- assert(wtNewMethod(WT_KD3)==WT_ENHANCED&&wheelUseX(0x10f5,0x7130,1)&&!wheelUseX(0x10f5,0x7130,2));
+ for(int k=0;k<3;k++)assert(wtMethodFor(WT_KD3,k)==WT_DIRECT&&wtMethodFor(WT_R3,k)==k);
+ assert(wtNewMethod(WT_KD3)==WT_DIRECT&&wheelUseX(0x10f5,0x7130,1)&&!wheelUseX(0x10f5,0x7130,2));
  assert(wtOutputModel(0x10f5,0x7130,NULL)==WT_KD3&&!wtOutputModel(0x10f5,0x7077,"VelocityOne Race KD3"));
  assert(!wtOutputModel(0x10f5,0x7130,"KD3 Pedals"));
  assert(wtNewMethod(WT_R3)==WT_ENHANCED&&wtNewMethod(WT_LINK)==WT_DIRECT);

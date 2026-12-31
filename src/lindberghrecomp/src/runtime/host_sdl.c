@@ -1404,15 +1404,20 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 16 / 0.8.0-rc5-wheel16 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 17 / 0.8.0-rc5-wheel17 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
         if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
         break;
     }
     wtFromLauncher();
-    if(wtActive&&!wtMethodSaved){
-      for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtIndex(ix)&&wtCanForce(ix)){
-        current.output.method=wtNewMethod(wtModel(ix));break;
+    wtKD3Only=0;wtSharedMethod=current.output.method;
+    if(wtActive){
+      for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtIndex(ix)){
+        int model=wtModel(ix);
+        wtKD3Only=model==WT_KD3;
+        if(!wtMethodSaved&&wtCanForce(ix))current.output.method=wtNewMethod(model);
+        current.output.method=wtMethodFor(model,current.output.method);
+        break;
       }
     }
     if(wtActive&&(wt.lever[0]||wt.gate[0]))atexit(wtCloseLever);
@@ -3021,7 +3026,7 @@ static int hotd4_pause_loop(int w, int h)
                     wtCompareEnd();page=WHEEL_LAB;row=!back&&row==3?14:11;
                 }else if((!row&&select)||delta){
                     wheelStop();
-                    comparison.method=(comparison.method+3+(delta?delta:1))%3;
+                    comparison.method=wtKD3Only?WT_DIRECT:(comparison.method+3+(delta?delta:1))%3;
                 }else if(select&&(row==1||row==2)){
                     wtCompareRun(pad_slot(driver_id()),row==1);
                 }
@@ -3088,10 +3093,10 @@ static int hotd4_pause_loop(int w, int h)
                 if(page==MIXER){draft.music=draft.motor=draft.voices=draft.effects=draft.skid=draft.sensitivity=100;draft.ramp=defaults.ramp;}
                 if(page==WHEEL_BASIC||page==FEEDBACK)memset(draft.trim,0,sizeof draft.trim);
                 if(page==WHEEL_LAB){
-                 draft.output=defaults.output;draft.force=defaults.force;draft.vibration=defaults.vibration;
+                 draft.output=defaults.output;if(wtKD3Only)draft.output.method=WT_DIRECT;draft.force=defaults.force;draft.vibration=defaults.vibration;
                  draft.haptic[2]=defaults.haptic[2];draft.haptic[3]=defaults.haptic[3];draft.tyreFeel=defaults.tyreFeel;
                 }
-                if(page==FEEDBACK){draft.output=defaults.output;draft.force=defaults.force;draft.vibration=defaults.vibration;memcpy(draft.haptic,defaults.haptic,sizeof draft.haptic);draft.wheel=defaults.wheel;draft.ffbTune=defaults.ffbTune;draft.tyreFeel=defaults.tyreFeel;if(!pair)draft.shared=0;}
+                if(page==FEEDBACK){draft.output=defaults.output;if(wtKD3Only)draft.output.method=WT_DIRECT;draft.force=defaults.force;draft.vibration=defaults.vibration;memcpy(draft.haptic,defaults.haptic,sizeof draft.haptic);draft.wheel=defaults.wheel;draft.ffbTune=defaults.ffbTune;draft.tyreFeel=defaults.tyreFeel;if(!pair)draft.shared=0;}
                 if(page==TUBE){draft.crt=0;draft.intensity=10;}
                 if(page==KEYS)memcpy(draft.keys,defaults.keys,sizeof draft.keys);
                 if(page==PAD){draft.dead=14;draft.stick=0;memcpy(draft.pad,defaults.pad,sizeof draft.pad);}
@@ -3099,7 +3104,7 @@ static int hotd4_pause_loop(int w, int h)
                 int d=delta?delta:1;
                 if(page==WHEEL_LAB){
                  WTControl *o=&draft.output;
-                 if(row==0)o->method=(o->method+3+d)%3;
+                 if(row==0)o->method=wtKD3Only?WT_DIRECT:(o->method+3+d)%3;
                  if(o->method&&row==1)o->minimum=(o->minimum+8+d)%8;
                  if(o->method&&row==2)o->rotation=wtNextArc(o->rotation,d);
                  if(o->method&&row==3)o->centre=(o->centre+4+d)%4;

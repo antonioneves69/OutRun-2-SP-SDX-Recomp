@@ -16,7 +16,7 @@ static void wtReport(int selected, SDL_Joystick *js){
  if(!f)return;
  SDL_version version;SDL_GetVersion(&version);
  int count=SDL_NumJoysticks();
- fprintf(f,"SDX Wheel Test 16 / SDL %u.%u.%u / devices=%d\n",
+ fprintf(f,"SDX Wheel Test 17 / SDL %u.%u.%u / devices=%d\n",
    version.major,version.minor,version.patch,count);
  for(int i=0;i<count;i++){
    fprintf(f,"Device %d VID=%04x PID=%04x model=%d gamepad=%d%s\n",i,
@@ -84,18 +84,8 @@ static void wtDrafts(WTDraft drafts[WT_SLOTS],WTDraft *d,const char *g,int n){
 /* Suggested SDL button indices. B remaps each action. Never seed a saved
    slot, an imported profile or a wheel without enough physical buttons. */
 static int wtSeedButtons(WTProfile *p,int ix){
- if(ix<0||ix>=SDL_NumJoysticks())return 0;
- int model=wtModel(ix),pid=SDL_JoystickGetDeviceProduct(ix);
- static const int t300[]={7,2,4,3,1,0,6,-1,-1};
- static const int logi[]={9,0,2,3,4,5,8,7,6};
- const int *map=NULL;
- if(model==300&&(pid==0xb66e||pid==0xb66f||pid==0xb66d))map=t300;
- if((model==29||model==920||model==923||model==WT_RS50)&&wtCanForce(ix))map=logi;
- if(!map)return 0;
- SDL_Joystick *js=SDL_JoystickOpen(ix);if(!js)return 0;
- int count=SDL_JoystickNumButtons(js);SDL_JoystickClose(js);
- for(int i=0;i<WT_KEYS;i++)if(map[i]>=count)return 0;
- memcpy(p->keys,map,sizeof p->keys);
+ int layout[WT_LAYOUT];if(!wtXboxLayout(ix,layout))return 0;
+ memcpy(p->keys,layout,sizeof p->keys);
  return 1;
 }
 /* Optional T300RS kit. Restrict the suggested calibration to the exact
@@ -138,7 +128,7 @@ static void wtProfiles(WTDraft drafts[WT_SLOTS],WTDraft *d,const char *g,int n,i
    if(!(v->saved&(1<<a)))wtSeedButtons(&v->p,ix);
    if(pedal>=0&&!(v->saved&(1<<a)))wtDeviceGuid(pedal,v->p.pedals);
   }
-  if(v->noForce||(model==WT_LINK&&(v->p.gain!=5||v->p.steer!=0||v->p.right<=v->p.left)))v->p.gain=0;
+  if(v->noForce||(model==WT_KD3&&(v->p.steer!=0||v->p.right<=v->p.left))||(model==WT_LINK&&(v->p.gain!=5||v->p.steer!=0||v->p.right<=v->p.left)))v->p.gain=0;
  }
  wtT300Preview(&drafts[0],g,ix);
  *d=drafts[d->slot];
@@ -154,6 +144,9 @@ static void wtCycleOutput(WTDraft *d){
   d->p.gain=0;
   d->notice=wtBlocked(d);
   return;
+ }
+ if(d->model==WT_KD3&&(d->p.steer!=0||d->p.left>=d->p.right)){
+  d->p.gain=0;d->notice=L"KD3 needs X steering. Calibrate left, then right.";return;
  }
  if(d->model==WT_LINK){
   if(d->p.steer!=0||d->p.left>=d->p.right){d->p.gain=0;d->notice=wtBlocked(d);return;}

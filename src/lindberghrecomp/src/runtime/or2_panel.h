@@ -657,7 +657,8 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
    pause_text(dc,hint,314,170,L"Spring",ice);
    pause_text(dc,hint,497,170,L"Vibration",ice);
    for(int m=0;m<3;m++){
-    int y=193+m*28;
+    if(wtKD3Only&&m!=WT_DIRECT)continue;
+    int y=wtKD3Only?193:193+m*28;
     if(m==mode)pause_fill(dc,34,y,630,26,RGB(9,94,112));
     pause_text(dc,item,49,y,wtMethodName(m),m==mode?gold:white);
     for(int k=0;k<2;k++){
@@ -665,7 +666,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
      pause_text(dc,hint,k?314:497,y+3,wtLastResult(result),result<0?RGB(255,154,130):white);
     }
    }
-   pause_text(dc,hint,43,280,L"Last driver status only. Compare what you feel at the rim.",ice);
+   pause_text(dc,hint,43,280,wtKD3Only?L"KD3  /  DirectInput only. Confirm direction at the rim.":L"Last driver status only. Compare what you feel at the rim.",ice);
  }
  if(page==WHEEL_LAB){
    const wchar_t *tips[]={draft.output.method==2?L"Native DirectInput / One force signal":draft.output.method?L"SDL / Software centring + vibration":L"SDL / Driver spring and damping",
@@ -674,7 +675,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
     L"Wall contact and crash response",L"Lift weak forces within your limit",L"Return force during driving only",
     draft.wheel==1?L"Use Physics or Combined to feel tyres":L"Loads in bends, eases as you slide",
     L"Try a spring or pulse before saving",L"Calibration, race limit and live graph",L"Reset this page only",L"Save and return to Pit stop"};
-   pause_text(dc,hint,34,98,!draft.output.method&&row>=1&&row<=3?L"Choose Enhanced or Direct Drive first":tips[row],ice);
+   pause_text(dc,hint,34,98,wtKD3Only&&!row?L"KD3  /  DirectInput only  /  Steering X":!draft.output.method&&row>=1&&row<=3?L"Choose Enhanced or Direct Drive first":tips[row],ice);
    int slot=pad_slot(driver_id());
    SDL_LockJoysticks();
    Wheel *w=&wheels[slot];

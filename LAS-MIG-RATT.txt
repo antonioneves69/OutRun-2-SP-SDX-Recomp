@@ -1,5 +1,5 @@
-OUTRUN 2 SP SDX     /     RATTEST 16
-Windows x64, experimentell version baserad på Wheel Test 15.
+OUTRUN 2 SP SDX     /     RATTEST 17
+Windows x64, experimentell version baserad på Wheel Test 16.
 
 TEST I SEX STEG
 1. Packa upp Portable-win64 i en ny mapp och kör Setup.cmd.
@@ -8,15 +8,31 @@ TEST I SEX STEG
    Start.exe → W. Kontrollera styrning och pedaler utan kraft.
    På CSL DD växlar Tab mellan enheterna. Spara rätt val med Enter.
 3. Efter kalibreringen väljer F startstyrka. Börja med 5 % och
-   spara med Enter. Kontrollera Wheel Test 16 i Local/runtime.log.
-4. Kör Single Player med Physics, Enhanced och samma rattutslag
-   som i drivrutinen. Välj Tyre feel → Medium och Apply settings.
+   spara med Enter. Kontrollera Wheel Test 17 i Local/runtime.log.
+4. Kör Single Player med Physics och samma rattutslag
+   som i drivrutinen. KD3 använder Direct Drive. Välj Tyre feel → Medium och Apply settings.
 5. Testa en kurva. Vill du ha mer motstånd, höj Corner resistance
    ett steg och spara. Kör samma kurva igen med samma hastighet.
 6. Om ratten känns förutsägbar kan du jämföra två nivåer på Race
    strength. Behåll övriga värden. Avbryt vid oväntade rörelser.
 
-NYTT I RATTEST 16
+NYTT I RATTEST 17
+KD3 i PC-läge (10f5:7130) använder DirectInput för styrningens X-axel.
+I FFB Lab är bara metod 3 tillgänglig. Spelet visar Direct Drive även
+om en äldre inställning angav Enhanced. Basens centrering lämnas orörd.
+Vi kände kurva, kantsten och räcke i ett fristående test med 10 % som
+gräns. FFB har också fungerat under ett lopp på en KD3. Ha K: DRIVE STOP nära.
+På vår ratt visade inmatningstestet axel 0 för ratten, 3 för gas och
+4 för broms. A (1) bekräftar eller byter vy. B (2) går tillbaka.
+X (3) tar en bild i fotoläget. Y (4) pausar. Paddlarna (5 och 6)
+växlar ned och upp. LB (7) och RB (8) byter till föregående och
+nästa låt under loppet. Styrkorset navigerar i menyerna.
+Visa (18) lägger i mynt. Meny (20) startar eller pausar.
+Andra rattar får en förinställning eller de knappar som SDL känner
+igen. En sparad profil behåller sina val. I W-menyn laddar M om
+förinställningen. B ändrar enskilda val. Spara med Enter.
+
+FRÅN RATTEST 16
 Spelet minns Race strength per ratt och profil (1, 2, 3).
 Vid start eller byte av metod måste du bekräfta en högre nivå igen.
 Vänta minst en sekund och välj andra raden med Enter eller A.
@@ -59,7 +75,7 @@ KOM IGÅNG
 FLER TESTVERKTYG
 - Starta Scan-Inputs.cmd utan motortest. Välj ratt med Tab, vrid den
   lite och prova pedalerna var för sig. S sparar en lokal rapport.
-- KD3 och MOZA R3 använder Enhanced om ingen metod redan sparats.
+- MOZA R3 använder Enhanced om ingen metod redan sparats.
   Använd låg styrka och ha nödstoppet till hands.
 - Separat knappanel efter kalibrering. X byter enhet och rensar
   panelens bindningar i utkastet. V binder panelen. B binder ratten.

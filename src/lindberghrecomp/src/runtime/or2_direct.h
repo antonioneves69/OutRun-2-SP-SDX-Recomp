@@ -10,7 +10,7 @@ typedef struct {
  IDirectInputEffect *effect;
  int running,lastStatus;
  DWORD statusAt,renewed,renewMs;
- int continuous;
+ int continuous,byID;
  LONG previous;
  unsigned starts,updates;
  LONG low,high;
@@ -23,12 +23,20 @@ static BOOL CALLBACK wtDIEnumerate(const DIDEVICEINSTANCEW *info,void *user){
  if(info->guidProduct.Data1==m->product){if(m->matches<WT_ENTRIES)m->instance[m->matches]=info->guidInstance;m->matches++;}
  return DIENUM_CONTINUE;
 }
-typedef struct {int count,x;} WTAxes;
+/* EnumObjects reports native offsets. DIJOFS_X belongs to the application's
+   data format. Resolve that offset once, then match the actual object ID. */
+typedef struct {DWORD id;int count,x,y,kd3;} WTAxes;
+static int wtDIAxesValid(const WTAxes *a){
+ return a->x==1&&(a->kd3?(a->count==2&&a->y==1):a->count==1);
+}
 static BOOL CALLBACK wtDIActuator(const DIDEVICEOBJECTINSTANCEW *a,void *user){
  WTAxes *axes=user;
  if((a->dwType&DIDFT_FFACTUATOR)||(a->dwFlags&DIDOI_FFACTUATOR)){
   axes->count++;
-  if(a->dwOfs==DIJOFS_X&&IsEqualGUID(&a->guidType,&GUID_XAxis))axes->x++;
+  if(a->dwType==axes->id&&IsEqualGUID(&a->guidType,&GUID_XAxis)&&
+     (!axes->kd3||(a->wUsagePage==1&&a->wUsage==48)))axes->x++;
+  if(a->dwType!=axes->id&&IsEqualGUID(&a->guidType,&GUID_YAxis)&&
+     a->wUsagePage==1&&a->wUsage==49)axes->y++;
  }
  return DIENUM_CONTINUE;
 }
@@ -64,9 +72,27 @@ static int wtDIPick(IDirectInput8W *api,const WTMatch *m,const char *path){
  }
  return found;
 }
+/* Configure a single zero-magnitude steering effect offline. In particular
+   never pass the KD3's two-actuator layout to the SDL effect creator. */
+static HRESULT wtDIStage(WTNative *n,DIEFFECT *fx){
+ HRESULT hr=IDirectInputDevice8_CreateEffect(n->device,&GUID_ConstantForce,NULL,&n->effect,NULL);
+ if(FAILED(hr))return hr;
+ hr=IDirectInputEffect_SetParameters(n->effect,fx,DIEP_ALLPARAMS|DIEP_NODOWNLOAD);
+ if(FAILED(hr))return hr;
+ DWORD ids[2]={0};LONG dirs[2]={0};DICONSTANTFORCE force={1};
+ DIEFFECT got={.dwSize=sizeof got,.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTIDS,
+   .cAxes=2,.rgdwAxes=ids,.rglDirection=dirs,.lpvTypeSpecificParams=&force,.cbTypeSpecificParams=sizeof force};
+ hr=IDirectInputEffect_GetParameters(n->effect,&got,DIEP_AXES|DIEP_DIRECTION|DIEP_DURATION|
+    DIEP_GAIN|DIEP_TRIGGERBUTTON|DIEP_TYPESPECIFICPARAMS);
+ if(FAILED(hr))return hr;
+ if(got.cAxes!=1||ids[0]!=fx->rgdwAxes[0]||dirs[0]!=1||got.dwDuration!=WT_LEASE_US||
+    got.dwGain!=DI_FFNOMINALMAX||got.dwTriggerButton!=DIEB_NOTRIGGER||
+    got.cbTypeSpecificParams!=sizeof force||force.lMagnitude)return E_FAIL;
+ return DI_OK;
+}
 static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *path){
  WTMatch match={.product=MAKELONG(vid,pid)};
- WTAxes axes={0};
+ WTAxes axes={.kd3=vid==0x10f5&&pid==0x7130};
  DIDEVCAPS caps={.dwSize=sizeof caps};
  DIEFFECTINFOW info={.dwSize=sizeof info};
  DWORD axis=DIJOFS_X;LONG direction=1;
@@ -100,19 +126,37 @@ static int wtDIOpen(WTNative *n,HWND win,unsigned vid,unsigned pid,const char *p
  WT_DI("steering range",IDirectInputDevice8_GetProperty(dev,DIPROP_RANGE,&range.diph));
  if(range.lMin>=range.lMax){why="invalid steering range";goto fail;}
  n->low=range.lMin;n->high=range.lMax;
+ DIDEVICEOBJECTINSTANCEW x={.dwSize=sizeof x};
+ WT_DI("steering object",IDirectInputDevice8_GetObjectInfo(dev,&x,DIJOFS_X,DIPH_BYOFFSET));
+ if(!IsEqualGUID(&x.guidType,&GUID_XAxis)||!(x.dwType&DIDFT_AXIS)||
+    (axes.kd3&&(!(x.dwFlags&DIDOI_FFACTUATOR)||x.wUsagePage!=1||x.wUsage!=48))){
+  why="unverified steering X";goto fail;
+ }
+ axes.id=x.dwType;
  WT_DI("actuators",IDirectInputDevice8_EnumObjects(dev,wtDIActuator,&axes,DIDFT_AXIS|DIDFT_FFACTUATOR));
- if(axes.count!=1||axes.x!=1){why="expected one steering X actuator";goto fail;}
+ if(!wtDIAxesValid(&axes)){why="ambiguous steering actuator";goto fail;}
  WT_DI("constant force support",IDirectInputDevice8_GetEffectInfo(dev,&info,&GUID_ConstantForce));
  if(!(info.dwStaticParams&DIEP_DURATION)){why="no finite duration";goto fail;}
  WT_DI("exclusive access",IDirectInputDevice8_SetCooperativeLevel(dev,win,DISCL_EXCLUSIVE|DISCL_FOREGROUND));
  /* Do not increase the device's global gain or change its steering range. */
- HRESULT centre=IDirectInputDevice8_SetProperty(dev,DIPROP_AUTOCENTER,&ac.diph);
- WT_DI("acquire",IDirectInputDevice8_Acquire(dev));
- WT_DI("create constant",IDirectInputDevice8_CreateEffect(dev,&GUID_ConstantForce,&fx,&n->effect,NULL));
+ HRESULT centre=E_FAIL;
  DIEFFECT actual={.dwSize=sizeof actual,.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTOFFSETS};
- WT_DI("duration readback",IDirectInputEffect_GetParameters(n->effect,&actual,DIEP_DURATION));
- if(!actual.dwDuration||actual.dwDuration>WT_LEASE_US){why="invalid device expiry";goto fail;}
- fprintf(stderr,"[wheel] DirectInput %04x:%04x X, duration %lu us, autocentre %s\n",vid,pid,actual.dwDuration,SUCCEEDED(centre)?"off requested":"unknown");
+ if(axes.kd3){
+  n->byID=1;axis=axes.id;fx.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTIDS;
+  WT_DI("KD3 zero X readback",wtDIStage(n,&fx));
+  WT_DI("acquire",IDirectInputDevice8_Acquire(dev));
+  WT_DI("download zero X",IDirectInputEffect_Download(n->effect));
+  if(hr==DI_DOWNLOADSKIPPED)goto fail;
+  actual.dwDuration=WT_LEASE_US;
+ }else{
+  centre=IDirectInputDevice8_SetProperty(dev,DIPROP_AUTOCENTER,&ac.diph);
+  WT_DI("acquire",IDirectInputDevice8_Acquire(dev));
+  WT_DI("create constant",IDirectInputDevice8_CreateEffect(dev,&GUID_ConstantForce,&fx,&n->effect,NULL));
+  WT_DI("duration readback",IDirectInputEffect_GetParameters(n->effect,&actual,DIEP_DURATION));
+  if(!actual.dwDuration||actual.dwDuration>WT_LEASE_US){why="invalid device expiry";goto fail;}
+ }
+ fprintf(stderr,"[wheel] DirectInput %04x:%04x X id %08lx / %d actuators, duration %lu us, autocentre %s\n",
+   vid,pid,axes.id,axes.count,actual.dwDuration,axes.kd3?"unchanged":SUCCEEDED(centre)?"off requested":"unknown");
  /* Only update a playing effect when the driver advertises it.
     Schedule renewal at half the duration reported by the driver. */
  n->renewMs=actual.dwDuration/2000;
@@ -152,6 +196,7 @@ static int wtDIWrite(WTNative *n,float request,int limit,Uint32 now){
  DICONSTANTFORCE cf={-level};
  DIEFFECT fx={.dwSize=sizeof fx,.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTOFFSETS,
               .cbTypeSpecificParams=sizeof cf,.lpvTypeSpecificParams=&cf};
+ if(n->byID)fx.dwFlags=DIEFF_CARTESIAN|DIEFF_OBJECTIDS;
  int check=!n->running||now-n->statusAt>=100;
  int start=!n->continuous||!n->running||n->lastStatus==0||now-n->renewed>=n->renewMs;
  if(!start&&level==n->previous&&!check)return 1;

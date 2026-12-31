@@ -5,7 +5,7 @@ Extraia o ZIP Portable em uma pasta nova. Abra Setup.cmd, selecione
 os arquivos extraídos do SDX 1.003 e escolha Build & install.
 Abra Start.exe e pressione W. Confira o volante e os pedais sem força.
 Na prévia, use F para escolher 5% e Enter para salvar. Em Single Player,
-confirme Wheel Test 16 em Local/runtime.log. No menu de pausa, abra
+confirme Wheel Test 17 em Local/runtime.log. No menu de pausa, abra
 Wheel FFB & drivers, escolha Tyre feel em Medium e Apply settings.
 Race strength fica salvo para cada volante e perfil. Ao iniciar ou
 trocar de método, confirme para restaurar uma força maior. Espere

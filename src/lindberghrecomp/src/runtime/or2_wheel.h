@@ -153,6 +153,11 @@ static void wheelOpenAs(int slot,WTControl output){
  int ix=-1;
  for(int j=0;j<SDL_NumJoysticks();j++)if(SDL_JoystickGetDeviceInstanceID(j)==SDL_JoystickInstanceID(joy)){ix=j;break;}
  w->model=wtDeviceModel(ix,1);
+ /* Also protect reconnects and method previews from legacy settings. */
+ if(vid==0x10f5&&pid==0x7130){
+  if(w->model!=WT_KD3)return;
+  method=w->control.method=WT_DIRECT;
+ }
  /* Honour a lower preference, including mute, before the first race tick. */
  int preferred=wtReadRace(w->model);
  if(preferred>=0&&preferred<wt.gain)w->raceLimit=preferred?preferred:-1;
@@ -163,6 +168,7 @@ static void wheelOpenAs(int slot,WTControl output){
  if(!w->model||!wtChosenEntry(ix)||!wtCanForce(ix)||!SDL_JoystickGetAttached(joy)){
   fprintf(stderr,"[wheel] %04x:%04x unavailable or input only\n",vid,pid);return;
  }
+ if(w->model==WT_KD3&&method!=WT_DIRECT)return;
  if(w->model==WT_LINK&&(method!=WT_DIRECT||wt.gain!=5||wt.steer!=0||wt.right<=wt.left)){
   fprintf(stderr,"[wheel] Simucube Link requires Direct Drive method, verified X steering and 5%% limit\n");return;
  }

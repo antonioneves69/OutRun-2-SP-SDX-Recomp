@@ -9,11 +9,21 @@ typedef struct {int method,minimum,rotation,centre,boost,returnGain,curve,adapti
 static int wtReturnPercent(WTControl p){
  return 50+25*((p.returnGain+2)%7);
 }
+static int wtKD3Only,wtSharedMethod;
+/* The forced KD3 backend is local to this session. Keep the saved choice
+   available to other wheels even when applying unrelated menu edits. */
+static WTControl wtForDisk(WTControl out){
+ if(wtKD3Only)out.method=wtSharedMethod;
+ return out;
+}
+static int wtMethodFor(int model,int method){
+ return model==WT_KD3?WT_DIRECT:method;
+}
 static int wtNewMethod(int model){
  switch(model){
  case 25:case 27:case 29:case 920:case 923:case WT_DFGT:case WT_RS50:
- case 150:case 248:case 300:case WT_TMX:case WT_R3:case WT_KD3:return WT_ENHANCED;
- case WT_LINK:return WT_DIRECT;
+ case 150:case 248:case 300:case WT_TMX:case WT_R3:return WT_ENHANCED;
+ case WT_KD3:case WT_LINK:return WT_DIRECT;
  default:return WT_CLASSIC;
  }
 }
@@ -372,9 +382,11 @@ static int commit_settings(void){
  fprintf(f,"drive_audio=%d %d %d %d %d %d\n",draft.voices,draft.haptic[0],draft.haptic[1],draft.haptic[2],draft.haptic[3],draft.haptic[4]);
  fprintf(f,"tyre_skid=%d\n",draft.skid);
  fprintf(f,"ffb_mix=%d %d %d\n",draft.trim[0],draft.trim[1],draft.trim[2]);
- int saveMethod=wtMethodSaved||page==WHEEL_BASIC||page==WHEEL_LAB||(page==FEEDBACK&&wtActive)||wtPack(draft.output);
+ WTControl stored=wtForDisk(draft.output);
+ int saveMethod=wtMethodSaved||wtPack(stored)||(!wtKD3Only&&
+   (page==WHEEL_BASIC||page==WHEEL_LAB||(page==FEEDBACK&&wtActive)));
  if(saveMethod)
-  fprintf(f,"ffb_output=%d\n",wtPack(draft.output));
+  fprintf(f,"ffb_output=%d\n",wtPack(stored));
  fprintf(f,"wheel=%d\nffb_tune=%d\ntyre_feel=%d\n",draft.wheel,draft.ffbTune,draft.tyreFeel);
  fprintf(f,"frame_rate=%d\nvsync=%d\n",draft.refresh?120:60,draft.vsync);
  int ok=!ferror(f);if(fclose(f)!=0)ok=0;
@@ -405,6 +417,7 @@ static void syncDrive(void){
  LONG trims=pair->wheelMix;
  for(int i=0;i<3;i++)current.trim[i]=SDL_clamp((trims>>(5*i))&31,0,20)-10;
  current.output=wtUnpack(pair->wheelControl);
+ if(wtKD3Only)current.output.method=WT_DIRECT;
  current.force=h&15;current.vibration=(h>>4)&15;current.wheel=(h>>28)&3;
  for(int j=0;j<5;j++)current.haptic[j]=(h>>(8+j*4))&15;
  current.music=m&127;current.motor=(m>>7)&127;current.effects=(m>>14)&127;current.voices=(m>>21)&127;

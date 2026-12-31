@@ -14,7 +14,7 @@ static const char *testPaths[64];
 
 /* The same virtual wheel must survive preview, cancel and apply in game.
    Keep the input test isolated from the real game and from haptic output. */
-typedef struct {int dead,stick,sensitivity,ramp;} ORSettings;
+typedef struct {int dead,stick,sensitivity,ramp,pad[10];} ORSettings;
 enum {INPUT_CAL,INPUT_TEST,ARCADE};
 static int page,row,saveError;
 static ORSettings current,draft;
@@ -44,6 +44,7 @@ static int attachVID(int vid,int pid,const char *name,int wheel){
  v.type=wheel?SDL_JOYSTICK_TYPE_WHEEL:SDL_JOYSTICK_TYPE_UNKNOWN;
  v.vendor_id=vid;v.product_id=pid;v.name=name;
  v.naxes=wheel?8:3;v.nbuttons=wheel?40:0;v.nhats=wheel?1:0;
+ if(vid==0x10f5&&pid==0x7130){v.naxes=7;v.nbuttons=124;v.nhats=2;}
  int i=SDL_JoystickAttachVirtualEx(&v);
  assert(i>=0&&SDL_JoystickIsVirtual(i));
  return i;
@@ -499,6 +500,52 @@ static void checkR3(int count){
  SDL_GameControllerClose(pad);SDL_JoystickClose(js);assert(!SDL_JoystickDetachVirtual(ix));wtActive=0;
  assert(!remove(path));
 }
+/* Compile the production radio selector with a fake track list. */
+static SDL_GameController *g_pad[2];
+enum { PAD_PREV=8 };
+static const ORSettings defaults={.pad={[8]=SDL_CONTROLLER_BUTTON_LEFTSHOULDER,[9]=SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}};
+static int split_id,g_pause_requested,or2_request,fileCount,changes;
+static int driver_id(void){return 0;}
+static int pad_slot(int seat){return seat;}
+static int inRace(void){return 1;}
+static int radioLive(void){return 0;}
+static void tuneTrack(int i){or2_request=i;changes++;}
+/* PRODUCTION_RADIO */
+static void trackTest(SDL_GameController *pad,SDL_Joystick *js,int lb,int rb){
+ g_pad[0]=pad;changes=or2_request=0;track_poll(0,1);
+ for(int i=0;i<2;i++){
+  int key=i?rb:lb;
+  assert(!SDL_JoystickSetVirtualButton(js,key,1));SDL_GameControllerUpdate();
+  for(int n=0;n<120;n++)track_poll(0,0);
+  assert(or2_request==(i?0:14)&&changes==i+1);
+  assert(!SDL_JoystickSetVirtualButton(js,key,0));SDL_GameControllerUpdate();track_poll(0,0);
+ }
+ assert(!SDL_JoystickSetVirtualButton(js,lb,1)&&!SDL_JoystickSetVirtualButton(js,rb,1));
+ SDL_GameControllerUpdate();track_poll(0,0);assert(changes==2);
+ assert(!SDL_JoystickSetVirtualButton(js,lb,0)&&!SDL_JoystickSetVirtualButton(js,rb,0));
+ SDL_GameControllerUpdate();track_poll(0,0);g_pad[0]=NULL;
+}
+static void xboxFallback(void){
+ int ix=attachVID(0x1234,0x7654,"Virtual SDL wheel",1);
+ char guid[33],map[350];wtDeviceGuid(ix,guid);
+ snprintf(map,sizeof map,"%s,Virtual SDL wheel,a:b12,b:b11,x:b13,y:b14,start:b15,back:b16,leftshoulder:b22,rightshoulder:b21,leftstick:b20,rightstick:b19,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,",guid);
+ assert(SDL_GameControllerAddMapping(map)>=0);
+ SDL_Joystick *js=SDL_JoystickOpen(ix);assert(js);
+ WTDraft slots[WT_SLOTS],d;wtProfiles(slots,&d,guid,8,ix);
+ assert(d.p.keys[0]==15&&d.p.keys[1]==12&&d.p.keys[2]==11&&d.p.keys[3]==14&&
+    d.p.keys[6]==16&&d.p.keys[7]==22&&d.p.keys[8]==21&&!d.p.gain);
+ calibrate(&d,js,NULL);assert(wtInstall(guid,&d.p)&&!wt.gain);
+ SDL_GameController *pad=SDL_GameControllerOpen(ix);assert(pad&&wtPad(pad));
+ trackTest(pad,js,22,21);
+ assert(SDL_GameControllerGetBindForButton(pad,SDL_CONTROLLER_BUTTON_X).value.button==13);
+ assert(SDL_GameControllerGetBindForButton(pad,SDL_CONTROLLER_BUTTON_RIGHTSTICK).value.button==19);
+ d.p.keys[7]=13;assert(wtInstall(guid,&d.p));
+ assert(SDL_GameControllerGetBindForButton(pad,SDL_CONTROLLER_BUTTON_X).bindType==SDL_CONTROLLER_BINDTYPE_NONE);
+ trackTest(pad,js,13,21);
+ assert(wtSeedButtons(&d.p,ix)&&d.p.keys[7]==22);
+ SDL_GameControllerClose(pad);SDL_JoystickClose(js);assert(!SDL_JoystickDetachVirtual(ix));wtActive=0;
+ puts("PASS SDL wheel: native Xbox layout, radio, manual override and reset");
+}
 int main(void){
  SDL_SetMainReady();SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
  assert(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER));
@@ -513,12 +560,63 @@ int main(void){
  int kd=attachVID(0x10f5,0x7130,"VelocityOne Race KD3",1);
  assert(wtModel(kd)==WT_KD3&&wtCanForce(kd));
  char kdGuid[33];wtDeviceGuid(kd,kdGuid);WTDraft kdSlots[WT_SLOTS],kdDraft;
- wtProfiles(kdSlots,&kdDraft,kdGuid,8,kd);
+ wtProfiles(kdSlots,&kdDraft,kdGuid,7,kd);
  assert(kdDraft.model==WT_KD3&&!kdDraft.p.gain);
- SDL_Joystick *kdStick=SDL_JoystickOpen(kd);assert(kdStick);calibrate(&kdDraft,kdStick,NULL);
+ SDL_Joystick *kdStick=SDL_JoystickOpen(kd);assert(kdStick);
+ assert(kdDraft.p.keys[1]==0&&kdDraft.p.keys[4]==5&&kdDraft.p.keys[5]==4&&kdDraft.p.keys[0]==19&&kdDraft.p.keys[6]==17);
+ SDL_JoystickSetVirtualHat(kdStick,1,SDL_HAT_UP);
+ setAxis(kdStick,0,0);setAxis(kdStick,3,-32768);setAxis(kdStick,4,-32768);capture(&kdDraft,kdStick,NULL,0);
+ setAxis(kdStick,0,-30000);capture(&kdDraft,kdStick,NULL,1);
+ setAxis(kdStick,0,30000);capture(&kdDraft,kdStick,NULL,2);
+ setAxis(kdStick,0,0);setAxis(kdStick,3,32767);capture(&kdDraft,kdStick,NULL,3);
+ setAxis(kdStick,3,-32768);setAxis(kdStick,4,32767);capture(&kdDraft,kdStick,NULL,4);
+ assert(kdDraft.p.gas==3&&kdDraft.p.brake==4&&kdDraft.p.steer==0);
+ for(int j=0;j<2;j++)assert(wtPedal(&kdDraft.p,j,-32768)==0&&wtPedal(&kdDraft.p,j,32767)==32767);
+ kdDraft.p.steer=1;wtCycleOutput(&kdDraft);assert(!kdDraft.p.gain);
+ kdDraft.p.steer=0;
  wtCycleOutput(&kdDraft);assert(kdDraft.p.gain==5);
  char savedPath[1024];assert(wtPath(savedPath,kdGuid));
  assert(wtSaveAt(kdGuid,&kdDraft.p,0)&&wtFind()==kd);
+ WTProfile restoredKD;
+ assert(wtLoad(kdGuid,&restoredKD)&&wtInstall(kdGuid,&restoredKD));
+ SDL_GameController *kdPad=SDL_GameControllerOpen(kd);assert(kdPad&&wtPad(kdPad));
+ /* Reproduce two Menu/View pairs. One press must produce exactly one
+    logical button-down event, including while held across updates. */
+ const int kdKeys[]={19,17,0,5,4,1,2,3,6,7,19,17};
+ const int kdActions[]={SDL_CONTROLLER_BUTTON_START,SDL_CONTROLLER_BUTTON_BACK,SDL_CONTROLLER_BUTTON_A,
+   SDL_CONTROLLER_BUTTON_DPAD_UP,SDL_CONTROLLER_BUTTON_DPAD_DOWN,SDL_CONTROLLER_BUTTON_B,SDL_CONTROLLER_BUTTON_X,
+   SDL_CONTROLLER_BUTTON_Y,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+   SDL_CONTROLLER_BUTTON_START,SDL_CONTROLLER_BUTTON_BACK};
+ SDL_FlushEvents(SDL_FIRSTEVENT,SDL_LASTEVENT);
+ for(int i=0;i<SDL_arraysize(kdKeys);i++){
+  for(int down=1;down>=0;down--){
+   assert(!SDL_JoystickSetVirtualButton(kdStick,kdKeys[i],down));
+   SDL_GameControllerUpdate();SDL_GameControllerUpdate();
+   for(int j=0;j<10;j++)assert(!!SDL_GameControllerGetButton(kdPad,kdActions[j])==(down&&kdActions[j]==kdActions[i]));
+   SDL_Event event;int count=0;
+   while(SDL_PollEvent(&event))if((event.type==SDL_CONTROLLERBUTTONDOWN||event.type==SDL_CONTROLLERBUTTONUP)&&
+      event.cbutton.which==SDL_JoystickInstanceID(kdStick)){
+     assert(event.type==(down?SDL_CONTROLLERBUTTONDOWN:SDL_CONTROLLERBUTTONUP)&&event.cbutton.button==kdActions[i]);count++;
+   }
+   assert(count==1);
+  }
+ }
+ trackTest(kdPad,kdStick,6,7);
+ for(int d=0;d<4;d++){
+  assert(!SDL_JoystickSetVirtualHat(kdStick,0,1<<d));SDL_GameControllerUpdate();
+  assert(wtCabinetPOV(kdPad,1)==(d==0?-1:d==2?1:0)&&!wtCabinetPOV(kdPad,0));
+  assert(SDL_GameControllerGetButton(kdPad,SDL_CONTROLLER_BUTTON_DPAD_LEFT)==(d==3));
+  assert(SDL_GameControllerGetButton(kdPad,SDL_CONTROLLER_BUTTON_DPAD_RIGHT)==(d==1));
+  assert(!SDL_GameControllerGetButton(kdPad,SDL_CONTROLLER_BUTTON_DPAD_UP)&&!SDL_GameControllerGetButton(kdPad,SDL_CONTROLLER_BUTTON_DPAD_DOWN));
+ }
+ SDL_GameControllerClose(kdPad);
+ puts("PASS KD3 ABXY, D-pad menu, LB/RB, track wrap, held buttons and both pressed");
+ puts("PASS KD3 Menu/Start, View/Back (coin), A and both paddles: press, hold, release, repeat after profile reload");
+ WTProfile customKD=restoredKD;customKD.keys[0]=23;customKD.keys[6]=37;
+ assert(wtSaveAt(kdGuid,&customKD,0));
+ wtProfiles(kdSlots,&kdDraft,kdGuid,7,kd);
+ assert(kdDraft.p.keys[0]==23&&kdDraft.p.keys[6]==37&&kdDraft.p.gain==5);
+
  assert(!remove(savedPath));
  assert(!SDL_JoystickDetachVirtual(other));assert(!SDL_JoystickDetachVirtual(hint));
  kd=wtFindGuid(kdGuid);assert(kd>=0&&wtFind()==kd);
@@ -528,6 +626,7 @@ int main(void){
  assert(!SDL_JoystickDetachVirtual(kdDup));
  SDL_JoystickClose(kdStick);assert(!SDL_JoystickDetachVirtual(kd));
  puts("PASS virtual KD3: 10f5:7130, calibration, Off > 5%, duplicate lock");
+ xboxFallback();
  r3Grid();
  if(!SDL_NumJoysticks()){fanatecPair();t300Tests();checkR3(127);checkR3(128);}
  else puts("SKIP R3 and T300RS full launcher test with physical devices present");
@@ -556,6 +655,11 @@ if __name__ == '__main__':
     controls = lab[lab.index('static ORSettings labSetup'):lab.index('static SDL_GameController *labPad(')]
     controls += lab[lab.index('static void labEnter('):lab.index('static void labDraw(')]
     source = source.replace('/* INPUT_LAB_CONTROLS */', controls)
+    host = (src / 'lindberghrecomp/src/runtime/host_sdl.c').read_text(encoding="utf-8")
+    config = (src / 'lindberghrecomp/src/runtime/or2_config.h').read_text(encoding="utf-8")
+    radio = config[config.index('static int pedal('):config.index('/* Seed a portable install')]
+    radio += host[host.index('static unsigned trackHeld'):host.index('static SDL_Joystick *wtLever;')]
+    source = source.replace('/* PRODUCTION_RADIO */',radio)
     compiler = os.environ.get('SDX_GCC') or shutil.which('gcc.exe')
     if not compiler:
         raise SystemExit('Set SDX_GCC to the MinGW-w64 compiler path.')

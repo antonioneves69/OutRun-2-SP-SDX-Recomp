@@ -2,7 +2,26 @@
 
 An unofficial Windows x64 port for the SDX 1.003 revision. This kit ships no game executable, generated game code, graphics, audio, saves or other original game files. You supply an extracted copy of the supported game. The installer reads that copy, validates 2,063 files and creates a separate local installation.
 
-## Wheel Test 16
+## Wheel Test 17
+
+### Turtle Beach VelocityOne Race KD3
+
+Use PC mode and check for **10f5:7130**. Open **Start.exe > W**. Calibrate steering and both pedals with forces off. On our 7-axis unit the input scan showed X on axis 0, throttle on 3 and brake on 4. Both pedals rested at -32768. The driver reports 124 logical button slots. The following controls were identified on a physical KD3.
+
+| Wheel control | Xbox action in SDX |
+| --- | --- |
+| A / B (1 / 2) | Confirm or change view / Back |
+| X / Y (3 / 4) | Xbox X, including the photo shutter in Photo Mode / Pause |
+| Left / right paddle (5 / 6) | Shift down / up |
+| LB / RB (7 / 8) | Previous / next track during a race |
+| View / Menu (18 / 20) | Insert coin / Start or pause |
+| D-pad | Navigate menus |
+
+Free Play does not require credits. L3 and R3 were not identified on this rim. Hold either shoulder button for a single track change. Existing profiles keep their saved assignments. Use **W > M > Enter** to replace the button layout with the preset. **B** edits the nine wheel actions individually. An explicit assignment takes priority over an automatic X binding.
+
+The KD3 uses **Direct Drive** in the game and **3 · DirectInput X** in FFB Lab. This overrides earlier SDL selections for the KD3. It leaves the driver's centring setting alone. The driver reports two actuators. We verify both and send a single finite effect to steering X only. A failed check blocks output. There is no SDL fallback.
+
+A standalone bench test on one KD3 distinguished corner load, kerb vibration and a barrier hit with a 10% command ceiling. One driver also confirmed force feedback during a race on this model. Support remains experimental. Start with low driver strength and keep K: DRIVE STOP accessible. F8 cuts game output for the session. Percentages describe commands, not measured torque.
 
 ### Your wheel remembers your preferred Race strength
 
@@ -14,10 +33,10 @@ The game remembers your last confirmed racing limit for each wheel and launcher 
 
 ### One installation, one corner test
 
-1. Download **SDX-Portable-win64-0.8.0-rc5-wheel16.zip**. Skip the other files for driving. Keep your standard installation separate.
-2. **Fresh install (simplest)** — extract to a new folder. Open **SDX-Wheel-16 → Setup.cmd**, select your own extracted SDX 1.003 files and choose **Build & install**. **Upgrading instead?** Close the game and back up your wheel installation. Copy the contents of SDX-Wheel-16 beside your existing Start.exe. Keep Local. Run Setup.cmd, leave the game folder blank and choose Upgrade. Choose only one installation route.
+1. Download **SDX-Portable-win64-0.8.0-rc5-wheel17.zip**. Skip the other files for driving. Keep your standard installation separate.
+2. **Fresh install (simplest)** — extract to a new folder. Open **SDX-Wheel-17 → Setup.cmd**, select your own extracted SDX 1.003 files and choose **Build & install**. **Upgrading instead?** Close the game and back up your wheel installation. Copy the contents of SDX-Wheel-17 beside your existing Start.exe. Keep Local. Run Setup.cmd, leave the game folder blank and choose Upgrade. Choose only one installation route.
 3. Secure the wheel, use low driver torque and keep the hardware stop within reach. Run **Start.exe**, press **W** and check steering and both pedals with game forces off. Follow calibration with Enter. On the preview screen use **F** to select **5%** startup force, then **Enter** to save. On Fanatec CSL DD check the steering bar, switch with **Tab** if needed, and save once even with an existing profile.
-4. Start Single Player. Check **Local/runtime.log** for **SDX Wheel Test 16** after launch. Under **Pause → Wheel FFB & drivers**, use **Drivers & feedback** for **Physics** and **Advanced** for **Enhanced** and wheel rotation. Match the angle in your driver (for example 270°). Apply settings before comparing runs.
+4. Start Single Player. Check **Local/runtime.log** for **SDX Wheel Test 17** after launch. Under **Pause → Wheel FFB & drivers**, use **Drivers & feedback** for **Physics** and **Advanced** for **Enhanced** (**Direct Drive** on KD3 and Simucube Link) and wheel rotation. Match the angle in your driver (for example 270°). Apply settings before comparing runs.
 5. In **Basic**, select **Tyre feel → Medium**, leave the three mix sliders at 100% and choose **Apply settings**. Take a familiar corner. If steering feels light, try one step up in **Corner resistance** at the same Race strength and apply. This changes steering load without turning up the road vibration slider.
 6. **Optional comparison** — only with comfortable, predictable steering, keep the same mix and repeat that bend at the same speed with **Race strength** one step higher. Right opens the warning. Read it, wait at least a second, choose the second option and confirm with Enter or A. Left lowers the limit. Report both percentages, corner weight, return to centre and any lost detail. Stop for unexpected pull or oscillation. **F8 cuts game forces.** A high number is never a goal.
 
@@ -53,17 +72,17 @@ Press **W** in the launcher to calibrate. Start with game forces off. To enable 
 
 Choose **Racing → OutRun 2 → Start** to open the game menu, even while holding Shift. For setup, choose **Game Settings → Open game settings**. If the local installation needs attention, Start explains how to open settings. Outside the arcade, holding Shift while opening **Start.exe** still opens setup.
 
-**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-16/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
+**New installation** · See [First drive](#first-drive) below. After installation, select **SDX-Wheel-17/Start.exe** in Sveakungen Arcade if it hasn’t been detected.
 
 ## Standalone FFB Lab
 
-**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel16.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
+**Testing a wheel without installing the game?** Extract **SDX-FFB-Lab-win64-0.8.0-rc5-wheel17.zip** and run **FFB-Lab.exe**. The same tool is included in the portable game kit. See [FFB-LAB.txt](FFB-LAB.txt) for the controls. Start with low driver strength and the 2% command limit. Close the game first.
 
 ### First checks
 
 - **Scan-Inputs.cmd** starts the lab in input-only mode. Tab selects a device, including an unknown USB controller. Move one control at a time, then press S for an input report. This mode does not start the haptic subsystem or send forces. No automatic uploads.
 - **Turtle Beach KD3** uses the [native USB ID 10f5:7130](https://lkml.iu.edu/2612.1/09266.html). A matching product name alone allows calibration only. Check the ID in Windows before any motor test. Follow [Turtle Beach setup](https://support.turtlebeach.com/s/article/velocityone-race-kd3-setup-firmware-update?co=en_US&language=en_US) and keep K: DRIVE STOP accessible.
-- **MOZA R3** starts on Enhanced if no method has been saved. Keep the same low limit for comparison. Check centring in a gentle bend separately from road vibration. If the driver reports playback but the rim feels loose, close the game and use the lab at 2% to compare the spring on methods 2, 1 and 3. Report the feeling for each method separately.
+- **MOZA R3** starts on Enhanced if no method has been saved. Keep the same low limit for comparison. Check centring in a gentle bend separately from road vibration. For a DirectInput check, close the game and run FFB Lab on method 3 at 2%. If the R3 exposes two actuators, output remains blocked in this method. Save the report with S. Increasing the limit cannot resolve a failed device check.
 - **Simucube 3 via Link** is experimental. Use W then Tab to select the steering device. A Link hub (16d0:0d66) can carry accessories. Its ID alone cannot enable forces. Output requires an unambiguous haptic device, calibrated X steering and one verified DirectInput X actuator. Use [Safe mode](https://docs.simucube.com/Simucube3/Software/Setup.html) and low torque. The lab permits method 3 at 2% only. The game permits Direct Drive only, Off or 5%. If unavailable, share the scan and stop there.
 - **Separate button box**. After calibrating, X cycles USB devices and Off, clearing the box bindings in the draft. V binds the selected box. B still binds the wheel. Both can run the same nine actions. Use arrows to choose an action, Enter to clear it and Esc to finish binding. Press Enter in the preview to save. The box is local to the profile and excluded from shared files. It does not occupy a second player slot. Profiles with a box use format 7. Keep a separate copy for older builds.
 
@@ -121,7 +140,7 @@ The second binding, **Enter / A (View in race)**, confirms menu selections. Unas
 
 This experimental build includes the RC5 Fix 3 input monitor, calibration and offline setup. It adds a way to feel corner entry and the transition to a slide through the steering spring. It estimates grip from steering, speed and the car's slide angle. The arcade game does not supply individual tyre loads here.
 
-1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel16.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
+1. Extract **SDX-Portable-win64-0.8.0-rc5-wheel17.zip** to a new folder. Keep your previous build for comparison. Run **Start.exe** with your own SDX 1.003 files. Press **W** in the launcher to set up the wheel.
 2. In **Pit stop → Wheel FFB & drivers → Drivers & feedback**, choose **Physics** or **Combined**. **Original** keeps the arcade board response. Open **Wheel FFB / Basic → Advanced → Tyre feel** and choose **Apply settings**.
 3. Drive the same bend with **Off** and **Medium** at similar speed. Keep the car, force limit, boost, centring strength and method the same. Compare how the wheel loads up when turning in, how the resistance changes as the car slides and how it settles when you straighten out.
 
@@ -162,15 +181,15 @@ This kit opens at the live input preview for a fresh Thrustmaster T300RS setup m
 
 Start with **Start.exe**, supply your own game files, then press **W** in the launcher. Centre the wheel, calibrate the axes and check the pedal meters with forces off. Press **F** to cycle Off, 5%, 10% and 20%. Save with **Enter**. Keep the driver at a low setting and begin at **5%** in the game. **F8** cuts game output for the session. Stop immediately if the wheel pulls away from centre.
 
-Open **Pause → Wheel FFB & drivers → Advanced**. Select a method and **Apply settings**. Back returns to Basic. With no saved method, recognised Logitech, Thrustmaster, R3 and KD3 profiles start on **Enhanced**. Simucube Link starts on Direct Drive. Other profiles start on Classic. A saved method, including Classic, takes priority across the installation. Choosing a method leaves the launcher force limit unchanged.
+Open **Pause → Wheel FFB & drivers → Advanced**. Select a method and **Apply settings**. Back returns to Basic. With no saved method, recognised Logitech, Thrustmaster and R3 profiles start on **Enhanced**. Simucube Link starts on Direct Drive. Other profiles start on Classic. A saved method takes priority except on KD3, which always uses Direct Drive. Choosing a method leaves the launcher force limit unchanged.
 
 ### Comparing methods
 
-* **Compare methods** opens a table for Classic, Enhanced and Direct Drive. Left and right select a candidate. Choose **Test spring** or **Test vibration** to request a short effect. **Esc** restores the applied method. **Use in setup** copies the candidate into the draft. Select **Apply settings** to keep it. The table shows the initial driver response for each test. Only the person holding the wheel can confirm direction and strength.
+* **Compare methods** opens a table for Classic, Enhanced and Direct Drive. On KD3 only Direct Drive is available. Use Direct Drive only on Simucube Link. Left and right select a candidate. Choose **Test spring** or **Test vibration** to request a short effect. **Esc** restores the applied method. **Use in setup** copies the candidate into the draft. Select **Apply settings** to keep it. The table shows the initial driver response for each test. Only the person holding the wheel can confirm direction and strength.
 * **Centring strength** scales the driving spring independently of FFB boost from 50% to 200% in steps of 25%. Try 100% and 125% on the same bend. The menu tests stay fixed for comparison. Strong signals share the available output limit with the other effects.
 * The gold status line shows the applied method and device state. Pending changes appear separately. Steering-axis motion cannot move the selection in the feedback pages.
 * In Physics and Combined, Enhanced and Direct Drive distinguish single-wheel and double-wheel kerb contact. Short contacts decay over 90 ms so the feedback thread can pick them up. Report the course, location and speed for any missed kerb.
-* New T300RS, G29, G920, G923 and RS50 setups offer suggested button layouts for supported IDs. On the calibrated wheel screen press **M** to load the preset or **B** for manual binding. Verify buttons with your rim and driver, then press **Enter** to save. Existing bindings remain in place until edited.
+* New KD3, T300RS, G29, G920, G923 and RS50 setups offer suggested button layouts for supported IDs. For other wheels, setup uses available SDL Xbox button and hat bindings. A model preset takes priority, so a paddle already assigned to shifting cannot also change music. Buttons without a known mapping need manual assignment. On the calibrated wheel screen press **M** to load the preset or **B** for manual binding. Verify buttons with your rim and driver, then press **Enter** to save. Existing bindings remain in place until edited.
 
 | FFB method | What the game sends |
 | --- | --- |
@@ -178,7 +197,7 @@ Open **Pause → Wheel FFB & drivers → Advanced**. Select a method and **Apply
 | Enhanced | A software spring and velocity-sensitive damping through SDL constant force. Vibration uses a sine effect when available and mixes into the constant effect otherwise. Try this first if the old spring felt weak. |
 | Direct Drive | A single signed force signal including road vibration, sent through Windows DirectInput. This method can also work on gear or belt wheels. |
 
-Direct Drive requires a recognised USB ID, unambiguous device selection, calibrated X steering, one X actuator, foreground exclusive access and a finite constant effect. The app checks steering against SDL. If the driver cannot meet the requirements, check **Local/runtime.log**. Other than on Simucube Link, you can compare Enhanced or Classic. A fault that cuts output requires a restart. No vendor-specific TrueForce or SDK effects are used.
+Direct Drive requires a recognised USB ID, unambiguous device selection, calibrated X steering, one X actuator, foreground exclusive access and a finite constant effect. The app checks steering against SDL. If the driver cannot meet the requirements, check **Local/runtime.log**. KD3 and Simucube Link use Direct Drive only. Other supported models can compare Enhanced and Classic. Only KD3 has a verified two-actuator layout. Other models require a single steering actuator. A fault that cuts output requires a restart. No vendor-specific TrueForce or SDK effects are used.
 
 ### MOZA R12 and Logitech RS50
 
@@ -217,7 +236,7 @@ Choose Single Player and leave **Wheel feedback** at **Physics**. Use **Test vib
 
 Drive a gentle bend and cross a road edge. Repeat with the next **FFB method** at the same game and driver limits. **Wheel tuning** remains independent. Base, Centre, Road and Both adjust the response in Physics and Combined. Auto picks Both for recognised G29/G920/G923/T300 IDs and Base otherwise. **Wheel feedback** selects the source. Original and Combined may need a restart to initialise the cabinet boards.
 
-Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 16. Keep private paths, full logs, game files and `Local` off GitHub.
+Report your wheel, driver version, steering range, selected method, limit, spring direction and whether the two tests and road edge were perceptible. Copy only the `[wheel]` lines from `Local/runtime.log` before the next launch. Check that the first line identifies Wheel Test 17. Keep private paths, full logs, game files and `Local` off GitHub.
 
 Hardware comparisons are pending. With MinGW-w64 and SDL2 headers on Windows, run `python src/check_wheel.py` for the mock SDL and DirectInput tests. They exercise limits, direction, driver faults, focus loss and expiry without game files or a physical wheel.
 

@@ -46,6 +46,10 @@ src=src.replace('static void record(',mock+'\nstatic void record(')
 src=src[:src.index('static HFONT title,')]+r"""
 int main(void){
  hwnd=(HWND)1;js=(SDL_Joystick*)1;
+ vid=0x10f5;pid=0x7130;model=WT_KD3;method=NATIVE;
+ key(SDLK_1);key(SDLK_2);assert(method==NATIVE&&!calls);
+ for(method=0;method<NATIVE;method++)assert(!connectOutput()&&!haptic&&!native.effect);
+ assert(connectOutput()&&native.effect&&!haptic&&!calls);native.effect=NULL;
  vid=0x44f;pid=0xb66e;model=300;
  for(int m=0;m<3;m++)for(int k=0;k<2;k++)for(int l=2;l<=30;l=l==2?5:l+5)
  for(int reason=0;reason<=6;reason++){

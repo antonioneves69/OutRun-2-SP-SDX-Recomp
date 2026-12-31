@@ -455,41 +455,114 @@ static int wtSteer(const WTProfile *p,int raw){
 static int wtPedal(const WTProfile *p,int which,int raw){
  return which?wtScale(raw,p->free,p->down,p->pedalDead):wtScale(raw,p->idle,p->full,p->pedalDead);
 }
+/* Keep SDX profiles compatible. The first nine slots can be rebound in W.
+   Extra Xbox buttons are available only when no explicit binding uses them. */
+enum { WT_X=WT_KEYS,WT_LS,WT_RS,WT_LEFT,WT_RIGHT,WT_LAYOUT };
+static const SDL_GameControllerButton wtXboxActions[WT_LAYOUT]={
+ SDL_CONTROLLER_BUTTON_START,SDL_CONTROLLER_BUTTON_A,SDL_CONTROLLER_BUTTON_B,
+ SDL_CONTROLLER_BUTTON_Y,SDL_CONTROLLER_BUTTON_DPAD_UP,SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+ SDL_CONTROLLER_BUTTON_BACK,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+ SDL_CONTROLLER_BUTTON_X,SDL_CONTROLLER_BUTTON_LEFTSTICK,SDL_CONTROLLER_BUTTON_RIGHTSTICK,
+ SDL_CONTROLLER_BUTTON_DPAD_LEFT,SDL_CONTROLLER_BUTTON_DPAD_RIGHT
+};
+static int wtClaimed(const int *keys,int n,int key){
+ for(int i=0;i<n;i++)if(keys[i]==key)return 1;
+ return 0;
+}
+static int wtButtonIndex(SDL_GameControllerButtonBind b){
+ if(b.bindType==SDL_CONTROLLER_BINDTYPE_BUTTON&&(unsigned)b.value.button<WT_BUTTONS)return b.value.button;
+ if(b.bindType==SDL_CONTROLLER_BINDTYPE_HAT&&(unsigned)b.value.hat.hat<WT_HATS)
+  for(int d=0;d<4;d++)if(b.value.hat.hat_mask==(1<<d))return WT_BUTTONS+4*b.value.hat.hat+d;
+ return -1; /* No axes, combined directions or undocumented numbering. */
+}
+/* Capture SDL's own mapping before our calibrated mapping replaces it.
+   Reopening setup must never treat a user's remap as factory defaults. */
+static void wtNativeButtons(int ix,int *keys){
+ static struct {char guid[33];int keys[WT_LAYOUT];} cache[8];
+ static unsigned next;
+ char g[33];wtDeviceGuid(ix,g);
+ for(int j=0;j<8;j++)if(!strcmp(g,cache[j].guid)){
+  memcpy(keys,cache[j].keys,sizeof cache[j].keys);return;
+ }
+ if(!SDL_IsGameController(ix))return;
+ SDL_GameController *pad=SDL_GameControllerOpen(ix);if(!pad)return;
+ const char *name=SDL_GameControllerName(pad);
+ if(!name||strcmp(name,"SDX calibrated wheel")){
+  for(int i=0;i<WT_LAYOUT;i++)keys[i]=wtButtonIndex(SDL_GameControllerGetBindForButton(pad,wtXboxActions[i]));
+  unsigned j=next++%8;memcpy(cache[j].guid,g,sizeof g);
+  memcpy(cache[j].keys,keys,sizeof cache[j].keys);
+ }
+ SDL_GameControllerClose(pad);
+}
+static int wtXboxLayout(int ix,int *keys){
+ for(int i=0;i<WT_LAYOUT;i++)keys[i]=-1;
+ if(ix<0||ix>=SDL_NumJoysticks())return 0;
+ int model=wtModel(ix),pid=SDL_JoystickGetDeviceProduct(ix);
+ int kd3=model==WT_KD3&&pid==0x7130&&SDL_JoystickGetDeviceVendor(ix)==0x10f5;
+ static const int t300[]={7,2,4,3,1,0,6,-1,-1};
+ static const int logi[]={9,0,2,3,4,5,8,7,6};
+ /* KD3 PC: Menu, A, B, Y, right/left paddles, View, LB/RB. */
+ static const int kd[]={19,0,1,3,5,4,17,6,7};
+ const int *preset=NULL;
+ if(kd3)preset=kd;
+ else if(model==300&&(pid==0xb66e||pid==0xb66f||pid==0xb66d))preset=t300;
+ else if((model==29||model==920||model==923||model==WT_RS50)&&wtCanForce(ix))preset=logi;
+ SDL_Joystick *js=SDL_JoystickOpen(ix);if(!js)return 0;
+ if(kd3&&SDL_JoystickNumButtons(js)!=124){SDL_JoystickClose(js);return 0;}
+ if(preset){
+  for(int i=0;i<WT_KEYS;i++)if(!wtKeyPresent(js,preset[i])){SDL_JoystickClose(js);return 0;}
+  memcpy(keys,preset,WT_KEYS*sizeof(int));
+ }
+ if(kd3)keys[WT_X]=2;
+ else{
+  int native[WT_LAYOUT];for(int i=0;i<WT_LAYOUT;i++)native[i]=-1;
+  wtNativeButtons(ix,native);
+  for(int i=0;i<WT_LAYOUT;i++){
+   /* A wheel POV takes priority over SDL's generic virtual-pad directions. */
+   if(i>=WT_LEFT&&SDL_JoystickNumHats(js)>0)continue;
+   int key=native[i];
+   if(keys[i]<0&&key>=0&&wtKeyPresent(js,key)&&!wtClaimed(keys,WT_LAYOUT,key))keys[i]=key;
+  }
+ }
+ SDL_JoystickClose(js);
+ for(int i=0;i<WT_KEYS;i++)if(keys[i]>=0)return 1;
+ return 0;
+}
 static int wtInstall(const char *g,const WTProfile *p){
  /* GameController events supply the buttons. The calibrated analog path
     reads raw axes, including axes that SDL would otherwise treat as sticks. */
- const char *buttons[]={"start","a","b","y","dpup","dpdown","back","leftshoulder","rightshoulder"};
  char map[640];
  if(!wtGuidOK(g)||!strcmp(p->pedals,g)||!strcmp(p->shifter,g)||!strcmp(p->box,g)||!wtValid(p,WT_AXES))return 0;
  int n=snprintf(map,sizeof map,"%s,SDX calibrated wheel,leftx:a%d%s,",
      g,p->steer,p->left>p->right?"~":"");
  if(!*p->pedals)n+=snprintf(map+n,sizeof map-n,"righttrigger:a%d%s,lefttrigger:a%d%s,",
     p->gas,p->full<p->idle?"~":"",p->brake,p->down<p->free?"~":"");
- unsigned used=0;
- for(int k=0;k<WT_KEYS;k++){
-   int key=p->keys[k];
-   if(key<0)continue;
-   if(key<WT_BUTTONS)n+=snprintf(map+n,sizeof map-n,"%s:b%d,",buttons[k],key);
-   else{
-     int hat=(key-WT_BUTTONS)/4,mask=1<<((key-WT_BUTTONS)%4);
-     if(!hat)used|=mask;
-     n+=snprintf(map+n,sizeof map-n,"%s:h%d.%d,",buttons[k],hat,mask);
-   }
- }
- /* Leave the original menu and shift shortcuts on unclaimed directions. */
- if(!(used&8))strcat(map,"dpleft:h0.8,");
- if(!(used&2))strcat(map,"dpright:h0.2,");
- if(!(used&1)&&p->keys[4]<0)strcat(map,"dpup:h0.1,");
- if(!(used&4)&&p->keys[5]<0)strcat(map,"dpdown:h0.4,");
- for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtMatch(ix,g)&&wtCRP(ix))return 0;
- if(SDL_GameControllerAddMapping(map)<0)return 0;
- wt=*p;
  int selected=-1;
- for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtMatch(ix,g)){selected=wtPrefer(ix);break;}
+ for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtMatch(ix,g)){
+  if(wtCRP(ix))return 0;
+  if(selected<0)selected=wtPrefer(ix);
+ }
+ int layout[WT_LAYOUT];wtXboxLayout(selected,layout);
+ memcpy(layout,p->keys,sizeof p->keys);
+ for(int i=WT_X;i<WT_LAYOUT;i++)if(layout[i]>=0&&wtClaimed(layout,i,layout[i]))layout[i]=-1;
+ /* Keep wheel paddles on up/down and restore free hat directions in menus. */
+ const int slots[]={4,WT_RIGHT,5,WT_LEFT};
+ for(int d=0;d<4;d++)if(layout[slots[d]]<0&&!wtClaimed(layout,WT_LAYOUT,WT_BUTTONS+d))
+  layout[slots[d]]=WT_BUTTONS+d;
+ for(int i=0;i<WT_LAYOUT;i++){
+  int key=layout[i];if(key<0)continue;
+  const char *name=SDL_GameControllerGetStringForButton(wtXboxActions[i]);
+  if(!name||n<0||n>=(int)sizeof map)return 0;
+  if(key<WT_BUTTONS)n+=snprintf(map+n,sizeof map-n,"%s:b%d,",name,key);
+  else n+=snprintf(map+n,sizeof map-n,"%s:h%d.%d,",name,(key-WT_BUTTONS)/4,1<<((key-WT_BUTTONS)%4));
+ }
+ if(n<0||n>=(int)sizeof map||SDL_GameControllerAddMapping(map)<0)return 0;
+ wt=*p;
  wtEntry=wtLoadEntry(g);
  if(!wtCanForce(selected))wt.gain=0;
  /* Several entries and none chosen yet: steer, but send no forces. */
  if(!wtChosenEntry(selected))wt.gain=0;
+ if(wtModel(selected)==WT_KD3&&(wt.steer!=0||wt.right<=wt.left))wt.gain=0;
  if(wtModel(selected)==WT_LINK&&(wt.gain!=5||wt.steer!=0||wt.right<=wt.left))wt.gain=0;
  memcpy(wtGuid,g,33);wtActive=1;return 1;
 }
