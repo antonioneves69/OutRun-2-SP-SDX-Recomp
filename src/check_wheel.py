@@ -567,7 +567,7 @@ static void kerbTests(void){
 }
 static void centringTests(void){
  assert(wtNewMethod(300)==1&&wtNewMethod(923)==1&&wtNewMethod(WT_RS50)==1);
- for(int k=0;k<3;k++)assert(wtMethodFor(WT_KD3,k)==WT_DIRECT&&wtMethodFor(WT_R3,k)==k);
+ for(int k=0;k<3;k++)assert(wtMethodFor(WT_KD3,k)==WT_DIRECT&&wtMethodFor(WT_LINK,k)==WT_DIRECT&&wtMethodFor(WT_R3,k)==k);
  assert(wtNewMethod(WT_KD3)==WT_DIRECT&&wheelUseX(0x10f5,0x7130,1)&&!wheelUseX(0x10f5,0x7130,2));
  assert(wtOutputModel(0x10f5,0x7130,NULL)==WT_KD3&&!wtOutputModel(0x10f5,0x7077,"VelocityOne Race KD3"));
  assert(!wtOutputModel(0x10f5,0x7130,"KD3 Pedals"));
@@ -907,7 +907,7 @@ static void wt16Tests(void){
   wheelCut.value=wrongDevice=wtProfileSlot=0;foreground=connected=1;
  }
  assert(wtReadRace(WT_R12)==70);
- page=WHEEL_BASIC;row=0;wtTuneControl(0,0,-1);
+ page=WHEEL_BASIC;row=FF_STRENGTH;wtTuneControl(0,0,-1);
  assert(wtReadRace(WT_R12)==65&&wtRaceCap(w)==65);
  w->raceLimit=0;w->restoreChecked=0;w->binding++;
  assert(wtOffer(0,0)&&wtRisk.to==65&&wtRaceCap(w)==20);
@@ -1001,26 +1001,40 @@ static void wt11Tests(void){
  for(int n=95;n>=5;n-=5){wtTuneControl(0,0,-1);assert(wtRaceCap(w)==n);}
  assert(!w->raceLimit);
  puts("PASS Race limits, confirmation, startup cap, F8, wrong device and Link");
- page=WHEEL_BASIC;row=0;
+ page=WHEEL_BASIC;row=FF_STRENGTH;
  wtTuneControl(0,0,-1);assert(!wtRaceCap(w)&&wt.gain==5);
  wtTuneControl(0,0,1);foreground=0;row=1;now+=1100;wtTuneControl(0,1,0);
- assert(page==WHEEL_BASIC&&!row&&!wtRaceCap(w));foreground=1;
+ assert(page==WHEEL_BASIC&&row==FF_STRENGTH&&!wtRaceCap(w));foreground=1;
  for(int n=5;n<=100;n+=5){
    wtTuneControl(0,0,1);assert(page==WHEEL_RISK&&!row);row=1;now+=1010;
-   wtTuneControl(0,1,0);assert(page==WHEEL_BASIC&&!row&&wtRaceCap(w)==n);
+   wtTuneControl(0,1,0);assert(page==WHEEL_BASIC&&row==FF_STRENGTH&&wtRaceCap(w)==n);
  }
  for(int i=1;i<=3;i++){
-  row=i;for(int n=0;n<15;n++)wtTuneControl(0,0,1);assert(draft.trim[i-1]==10);
+  row=i+1;for(int n=0;n<15;n++)wtTuneControl(0,0,1);assert(draft.trim[i-1]==10);
   for(int n=0;n<30;n++)wtTuneControl(0,0,-1);
   assert(draft.trim[i-1]==-10&&!current.trim[i-1]);
   draft.trim[i-1]=0;
  }
- row=4;draft.wheel=1;draft.tyreFeel=0;wtTuneControl(0,0,1);assert(!draft.tyreFeel);
+ for(int m=0;m<4;m++){
+  wtShowDriver=m&1;wtShowPreset=m>>1;
+  draft.wheel=FEEL_PHYSICS;row=FF_MODE;
+  for(int n=0;n<4;n++){
+   int enhanced=draft.wheel==FEEL_PHYSICS;
+   int count=wtActions(NULL);
+   assert(count==7+enhanced+wtShowDriver+wtShowPreset);
+   assert(wtAction(0)==FF_MODE&&wtAction(1)==FF_STRENGTH);
+   assert(wtAction(count-2)==FF_RESET&&wtAction(count-1)==FF_APPLY);
+   if(wtShowPreset)assert(wtAction(count-3)==FF_SPIKE);
+   if(wtShowDriver)assert(wtAction(5+enhanced)==FF_DRIVER);
+   assert((wtAction(5)==FF_TYRES)==enhanced);
+   wtTuneControl(0,n>1,n>1?0:n?1:-1);
+   assert(page==WHEEL_BASIC&&draft.wheel==(enhanced?FEEL_ORIGINAL:FEEL_PHYSICS));
+  }
+ }
+ row=5;draft.wheel=1;draft.tyreFeel=0;wtTuneControl(0,0,1);assert(!draft.tyreFeel);
  draft.wheel=0;for(int n=0;n<6;n++)wtTuneControl(0,0,1);assert(draft.tyreFeel==4);
  for(int n=0;n<6;n++)wtTuneControl(0,0,-1);assert(!draft.tyreFeel);
- row=5;wtTuneControl(0,1,0);assert(page==WHEEL_GRAPH);
- wtTuneControl(1,0,0);assert(page==WHEEL_BASIC&&row==5);
- row=6;wtTuneControl(0,1,0);assert(page==WHEEL_LAB&&!row);
+ puts("PASS Single feedback page / Original and Enhanced / R12 / single and split");
  w->raceLimit=0;
  assert(wtRaceCap(w)==5);
  WheelFrame mix={.force=6,.vibration=7,.haptic={7,6,9,5,5},.race=1,.method=1,.car={.speed=160,.left=GROUND_KERB}};

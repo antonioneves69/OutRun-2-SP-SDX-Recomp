@@ -151,11 +151,10 @@ static void wtCycleOutput(WTDraft *d){
  if(d->model==WT_LINK){
   if(d->p.steer!=0||d->p.left>=d->p.right){d->p.gain=0;d->notice=wtBlocked(d);return;}
   d->p.gain=d->p.gain?0:5;
-  d->notice=d->p.gain?L"Direct Drive only. Keep Tuner in Safe mode.":NULL;
+  d->notice=d->p.gain?L"Keep Tuner in Safe mode. Limit 5%.":NULL;
   return;
  }
- int g=d->p.gain;
- d->p.gain=g==0?5:g==5?10:g==10?20:0;
+ d->p.gain=d->p.gain?0:5;
  d->notice=NULL;
 }
 static void wtSwitch(WTDraft drafts[WT_SLOTS],WTDraft *d,int i){
@@ -231,27 +230,27 @@ static int wtPedalsOK(const WTDraft *d){
 }
 static void wtAdjust(WTDraft *d,int dir){
  WTProfile *p=&d->p;
- int *v[]={&p->range,&p->steerDead,&p->pedalDead,&p->spring,&p->damper};
- int step[]={5,1,1,5,5},lo[]={25,0,0,0,0},hi[]={100,15,15,100,100};
+ int *v[]={&p->range,&p->steerDead,&p->pedalDead};
+ int step[]={5,1,1},lo[]={25,0,0},hi[]={100,15,15};
  int k=d->line;
- if(k==5){if(!d->noForce)p->gain=dir>0?(p->gain==0?5:p->gain==5?10:p->gain==10?20:0):(p->gain==0?20:p->gain==20?10:p->gain==10?5:0);return;}
+ if((unsigned)k>=3)return;
  int x=*v[k]+dir*step[k];*v[k]=x<lo[k]?lo[k]:x>hi[k]?hi[k]:x;
 }
 static void wtTuneDraw(HDC dc,WTDraft *d){
  WTProfile *p=&d->p;
- const wchar_t *names[]={L"Steering range",L"Steering dead zone",L"Pedal dead zone",L"Centring",L"Damping",L"FFB at startup"};
- int v[]={p->range,p->steerDead,p->pedalDead,p->spring,p->damper,p->gain};
+ const wchar_t *names[]={L"Steering range",L"Steering dead zone",L"Pedal dead zone"};
+ int v[]={p->range,p->steerDead,p->pedalDead};
  wchar_t text[88];swprintf(text,88,L"%hs",wtPreset(d->model)->name);
  fit(dc,84,237,24,485,ICE,text);
- for(int i=0;i<6;i++){
+ for(int i=0;i<3;i++){
    int y=285+i*41,on=i==d->line;
    pause_fill(dc,81,y,508,36,on?GOLD:SLATE);
    label(dc,96,y+4,20,1,on?NAVY:WHITE,names[i]);
    swprintf(text,88,L"<   %d%%   >",v[i]);
-   label(dc,439,y+5,18,0,on?NAVY:ICE,i==5&&!v[i]?(d->noForce?L"Unavailable":L"<   Off   >"):text);
+   label(dc,439,y+5,18,0,on?NAVY:ICE,text);
  }
  fit(dc,86,553,18,478,ICE,d->line==0?L"50% reaches full lock in half the calibrated travel.":
-   d->line==5?(d->noForce?wtBlocked(d):p->gain?L"Startup only. Pause > Wheel FFB for race limits.":L"Game FFB off. Driver spring may still be felt."):L"Use the live meters to check your changes.");
+   L"Use the live meters to check your changes.");
 }
 /* The exchange file is one plain-text slot. It carries no path, device GUID,
    force enable bit or serial. Keep locally paired devices on import. */
@@ -468,7 +467,7 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
      stage==4&&(d->crp||d->model==WT_R12)?L"Release gas. Hold your usual full braking pressure.":hint[stage]);
    if(stage==5){
     fit(dc,86,377,21,490,GOLD,L"B   Bind buttons and paddles     M   Preset");
-    if(p->gain)swprintf(s,128,L"P   Player %d      F   Start FFB %d%%      T   Tune",p->seat+1,p->gain);
+    if(p->gain)swprintf(s,128,L"P   Player %d      F   Game FFB on      T   Tune",p->seat+1);
     else if(d->noForce)swprintf(s,128,L"P   Player %d      FFB unavailable      T   Tune",p->seat+1);
     else swprintf(s,128,L"P   Player %d      F   Game FFB off     T   Tune",p->seat+1);
     label(dc,86,412,19,0,ICE,s);
@@ -477,8 +476,8 @@ static void wtDraw(HDC dc,WTDraft *d,const wchar_t *deviceName){
     swprintf(s,128,L"X   Button box     V   Bind    /    %ls",*p->box?d->boxName:L"Off");
     fit(dc,86,483,18,492,WHITE,s);
     fit(dc,86,518,17,492,WHITE,d->noForce?wtBlocked(d):
-       d->model==WT_LINK?L"Link: Direct Drive only. F toggles 5%. Safe mode.":
-       p->gain?L"Pause > Race strength for more. F8 stops FFB.":L"Press F for 5% game FFB. Enter saves.");
+       d->model==WT_LINK?L"Link: Safe mode only. F toggles 5%.":
+       p->gain?L"Pause > Force feedback to adjust. F8 stops FFB.":L"Press F for 5% game FFB. Enter saves.");
    }else{
     label(dc,86,392,20,0,WHITE,L"Hold the position and press Enter.");
     label(dc,86,430,19,0,ICE,L"J    Pedal source        I    Import setup");
@@ -610,8 +609,8 @@ static int wtSetup(HDC dc,SDL_Renderer *renderer,SDL_Texture *tex,void *pixels){
      SDL_Keycode key=e.key.keysym.sym;
      if(d.tune){
        if(key==SDLK_ESCAPE||key==SDLK_RETURN||key==SDLK_KP_ENTER||key==SDLK_t)d.tune=0;
-       if(key==SDLK_UP)d.line=(d.line+5)%6;
-       if(key==SDLK_DOWN)d.line=(d.line+1)%6;
+       if(key==SDLK_UP)d.line=(d.line+2)%3;
+       if(key==SDLK_DOWN)d.line=(d.line+1)%3;
        if(key==SDLK_LEFT||key==SDLK_RIGHT)wtAdjust(&d,key==SDLK_RIGHT?1:-1);
        continue;
      }

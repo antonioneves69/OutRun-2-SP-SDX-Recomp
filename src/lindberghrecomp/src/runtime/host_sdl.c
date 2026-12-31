@@ -1414,7 +1414,7 @@ int host_window_open(const char *title)
     if(wtActive){
       for(int ix=0;ix<SDL_NumJoysticks();ix++)if(wtIndex(ix)){
         int model=wtModel(ix);
-        wtKD3Only=model==WT_KD3;
+        wtKD3Only=model==WT_KD3||model==WT_LINK;
         if(!wtMethodSaved&&wtCanForce(ix))current.output.method=wtNewMethod(model);
         current.output.method=wtMethodFor(model,current.output.method);
         break;
@@ -2814,8 +2814,6 @@ static int hotd4_pause_loop(int w, int h)
         pause_draw(&menu);
         const char *test=getenv("OR2_PROBE")?getenv("OR2_UI_SCRIPT"):NULL;
         static int visit; if(visit++||page==RESCUE)test=NULL;
-        ORSettings beforeWheelLab=current;
-        int basicFromHome=0;
         Uint32 wheelDraw=0;
         int stick=0,horiz=0;LONG shownLost=lostPads();
         for(;;){
@@ -2991,7 +2989,9 @@ static int hotd4_pause_loop(int w, int h)
                 else if(row==2&&(select||delta))benchWindow=(benchWindow+3+(delta?delta:1))%3;
                 else if(row==3&&select){InterlockedIncrement(&pair->resetStats);benchWindow=0;page=HOME;row=0;draft=current;}
             }else if(page==HOME&&select&&wtActive&&row==canRetry+(split_id?3:4)){
-                quitRow=row;draft=beforeWheelLab=current;basicFromHome=1;
+                quitRow=row;draft=current;
+                wtShowPreset=wtSpikeAvailable(pad_slot(driver_id()));
+                wtShowDriver=!pair;
                 stop_motors();page=WHEEL_BASIC;row=0;
             }else if(split_id&&page==HOME&&select&&row-canRetry>=3&&row-canRetry<=5){
                 quitRow=row;
@@ -3001,19 +3001,17 @@ static int hotd4_pause_loop(int w, int h)
             }else if(split_id&&page==HOME){
                 if(back||(select&&row==0))break;
                 if(select){quitRow=row;returnChoice=row==7+canRetry&&canReturn;page=QUIT_GAME;row=0;}
-            }else if(page==FEEDBACK&&row==13&&select){
-                stop_motors();beforeWheelLab=draft;basicFromHome=0;page=WHEEL_BASIC;row=0;
             }else if(page==WHEEL_BASIC&&back){
-                wtSpikeDraft=0;draft=beforeWheelLab;page=basicFromHome?HOME:FEEDBACK;row=basicFromHome?quitRow:13;
-            }else if(page==WHEEL_BASIC&&row==8&&select){
+                wtSpikeDraft=0;draft=current;page=HOME;row=quitRow;
+            }else if(page==WHEEL_BASIC&&wtAction(row)==FF_SPIKE&&select){
                 int slot=pad_slot(driver_id());
                 if(wtSpikeAvailable(slot)){
                     wtSpikeSetup(&draft);wtSpikeDraft=wheels[slot].binding;
                     row=or_count()-1;
                 }
-            }else if(page==WHEEL_BASIC&&row==7&&select){
-                page=FEEDBACK;row=1;
-            }else if(page==WHEEL_BASIC&&row<7){
+            }else if(page==WHEEL_BASIC&&wtAction(row)==FF_DRIVER){
+                if(!pair&&(select||delta))draft.shared^=1;
+            }else if(page==WHEEL_BASIC&&row<or_count()-2){
                 wtTuneControl(back,select,delta);
             }else if(page==WHEEL_LAB&&row==12&&select){
                 page=WHEEL_TUNE;row=0;
@@ -3091,12 +3089,12 @@ static int hotd4_pause_loop(int w, int h)
                 if(page==VIDEO){draft.resolution=defaults.resolution;draft.bloom=draft.sun=10;selectAA(raceAA(&defaults));draft.af=4;draft.reflect=2;draft.display=defaults.display;draft.refresh=0;draft.vsync=defaults.vsync;}
                 if(page==ARCADE){draft.freeplay=defaults.freeplay;draft.level=defaults.level;draft.bonus=0;draft.region=defaults.region;draft.autoskip=defaults.autoskip;draft.courses=draft.attractAudio=0;}
                 if(page==MIXER){draft.music=draft.motor=draft.voices=draft.effects=draft.skid=draft.sensitivity=100;draft.ramp=defaults.ramp;}
-                if(page==WHEEL_BASIC||page==FEEDBACK)memset(draft.trim,0,sizeof draft.trim);
+                if(page==WHEEL_BASIC)memset(draft.trim,0,sizeof draft.trim);
                 if(page==WHEEL_LAB){
                  draft.output=defaults.output;if(wtKD3Only)draft.output.method=WT_DIRECT;draft.force=defaults.force;draft.vibration=defaults.vibration;
                  draft.haptic[2]=defaults.haptic[2];draft.haptic[3]=defaults.haptic[3];draft.tyreFeel=defaults.tyreFeel;
                 }
-                if(page==FEEDBACK){draft.output=defaults.output;if(wtKD3Only)draft.output.method=WT_DIRECT;draft.force=defaults.force;draft.vibration=defaults.vibration;memcpy(draft.haptic,defaults.haptic,sizeof draft.haptic);draft.wheel=defaults.wheel;draft.ffbTune=defaults.ffbTune;draft.tyreFeel=defaults.tyreFeel;if(!pair)draft.shared=0;}
+                if(page==FEEDBACK){draft.force=defaults.force;draft.vibration=defaults.vibration;memcpy(draft.haptic,defaults.haptic,sizeof draft.haptic);if(!pair)draft.shared=0;}
                 if(page==TUBE){draft.crt=0;draft.intensity=10;}
                 if(page==KEYS)memcpy(draft.keys,defaults.keys,sizeof draft.keys);
                 if(page==PAD){draft.dead=14;draft.stick=0;memcpy(draft.pad,defaults.pad,sizeof draft.pad);}
@@ -3147,22 +3145,16 @@ static int hotd4_pause_loop(int w, int h)
                     }
                 }else if(page==FEEDBACK){
                     if(!row&&!pair)draft.shared^=1;
-                    if(row==1)draft.wheel=(draft.wheel+3+d)%3;
-                    if(row==2)draft.force=(draft.force+11+d)%11;
-                    if(row==3)draft.vibration=(draft.vibration+11+d)%11;
-                    if(row>=4&&row<=8)draft.haptic[row-4]=(draft.haptic[row-4]+11+d)%11;
-                    if(row==11)draft.ffbTune=(draft.ffbTune+5+d)%5;
-                    if((row==9||row==10||row==12)&&select){
+                    if(row==1)draft.force=(draft.force+11+d)%11;
+                    if(row==2)draft.vibration=(draft.vibration+11+d)%11;
+                    if(row>=3&&row<=7)draft.haptic[row-3]=(draft.haptic[row-3]+11+d)%11;
+                    if((row==8||row==9)&&select){
                      stop_motors();
                      int slot=pad_slot(driver_id());
                      if(e.type==SDL_CONTROLLERBUTTONDOWN)for(int i=0;i<2;i++)
                        if(g_pad[i]&&SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[i]))==e.cbutton.which)slot=i;
-                     if(row==10)testResult=!draft.haptic[4]?5:impulse(slot,.065f*draft.haptic[4],.065f*draft.haptic[4],320)?3:4;
-                     else if(row==12||wheelReady(slot)||wtPad(g_pad[slot])){
-                       int pulseState=wtPack(draft.output)==wtPack(current.output)?
-                           wheelTest(slot,row==12,row==12?draft.force:draft.vibration):0;
-                       testResult=pulseState==3?6:pulseState==2?7:pulseState?1:2;
-                     }
+                     if(wtPad(g_pad[slot]))testResult=2;
+                     else if(row==9)testResult=!draft.haptic[4]?5:impulse(slot,.065f*draft.haptic[4],.065f*draft.haptic[4],320)?3:4;
                      else testResult=pulse(slot,.065f*draft.force,.065f*draft.vibration,320)?1:2;
                      fprintf(stderr,"[rumble] pad %d test %d\n",slot+1,testResult);
                     }

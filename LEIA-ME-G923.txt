@@ -4,17 +4,17 @@ Logitech G923 • G920 • G29    /    Windows x64
 Extraia o ZIP Portable em uma pasta nova. Abra Setup.cmd, selecione
 os arquivos extraídos do SDX 1.003 e escolha Build & install.
 Abra Start.exe e pressione W. Confira o volante e os pedais sem força.
-Na prévia, use F para escolher 5% e Enter para salvar. Em Single Player,
-confirme Wheel Test 18 em Local/runtime.log. No menu de pausa, abra
-Wheel FFB & drivers, escolha Tyre feel em Medium e Apply settings.
+Na prévia, F ativa o FFB em 5% ou desativa os efeitos. Enter salva.
+Confira Wheel Test 18 em Local/runtime.log. No menu de pausa, abra
+Force feedback, escolha Enhanced, Tyre feel em Medium e Apply settings.
 Race strength fica salvo para cada volante e perfil. Ao iniciar ou
-trocar de método, confirme para restaurar uma força maior. Espere
+reconectar o volante, confirme para restaurar uma força maior. Espere
 um segundo e escolha a segunda opção com Enter ou A. Esc mantém
 o limite baixo. O ângulo permanece separado.
 Mantenha a parada de emergência acessível. F8 corta a força do jogo.
 
 Teste de pausa no G923
-Com força baixa no G HUB, use Physics, Enhanced e limite de 5% no jogo.
+Com força baixa no G HUB, use Enhanced e limite de 5% no jogo.
 Pause e volte à corrida quatro vezes sem mudar os ajustes. O volante
 continua com a mesma resistência? Procure "binding retained" nas linhas
 [wheel] do runtime.log. Se houver movimento inesperado, pare e use F8.
@@ -22,17 +22,12 @@ continua com a mesma resistência? Procure "binding retained" nas linhas
 Comece em uma pasta nova. Mantenha sua instalação RC4 separada.
 Este pacote é experimental. Ainda precisamos de testes com volantes físicos.
 
-Novidades da versão 09
-   O G923 usa Enhanced se ainda não houver um método salvo.
+Configuração dos botões
+   O jogo seleciona a interface do volante automaticamente.
    Depois de calibrar, M carrega a sugestão de botões e B permite
    mapear manualmente. Confira os botões e salve com Enter.
-   Na pausa, abra Wheel FFB & drivers → Advanced.
-   A linha dourada mostra o método aplicado. Em Compare methods,
-   escolha com as setas e selecione Test spring ou Test vibration.
-   A tabela mostra a resposta do driver. Verifique a força no volante.
-   Esc restaura o método anterior. Use in setup e depois Apply settings
-   salvam a escolha. Compare Centring strength em 100% e 125% na mesma
-   curva. Teste as zebras em Physics com Enhanced ou Direct Drive.
+   Use o menu Force feedback para ajustar a força durante a corrida.
+   Para testar o pulso, feche o jogo e abra FFB-Lab.exe.
 
 1. Instalação
    Extraia o ZIP inteiro para uma pasta local com permissão de escrita.
@@ -57,7 +52,7 @@ Botões e ajustes
    Enter e escolha MT. Deixe em ponto morto ao começar e após pausar.
    As borboletas funcionam em ponto morto. Engate para usar a alavanca.
    Esc encerra a atribuição. Na prévia, Enter salva.
-   T abre os ajustes de direção, zonas mortas e forças. J seleciona
+   T abre os ajustes de direção e zonas mortas. J seleciona
    os pedais e reinicia a calibração. K seleciona o câmbio USB e S
    configura as duas trocas sequenciais. E grava Local\Wheel-share.txt
    e substitui a exportação anterior. I importa com as forças desligadas.
@@ -99,8 +94,8 @@ Perfis por volante
    Mantenha o teclado ao alcance. F8 corta os efeitos do jogo até sair
    do processo atual. Se a força estiver invertida ou irregular, interrompa
    o teste. Volte à prévia, selecione Off com F e salve antes de jogar de novo.
-   As opções Physics, Original e Combined ficam em Drivers & feedback.
-   Original e Combined podem exigir que você reinicie o jogo.
+   Force feedback tem dois modos. Original usa os sinais do arcade e
+   pode exigir reinicialização. Enhanced inclui o ajuste Tyre feel.
 
 5. Como enviar o resultado
    https://github.com/davidptrssvea/OutRun-2-SP-SDX-Recomp/issues/5

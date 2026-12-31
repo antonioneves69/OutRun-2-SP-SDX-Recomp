@@ -90,6 +90,22 @@ static void wtSpikeSetup(ORSettings *d){
  d->tyreFeel=3;memset(d->trim,0,sizeof d->trim);
  d->output=(WTControl){.method=WT_ENHANCED,.rotation=1,.centre=2,.boost=4,.curve=3,.damping=3,.stop=2};
 }
+/* Keep the action list stable during a visit, including a device loss. */
+enum {FF_MODE,FF_STRENGTH,FF_CENTRE,FF_CORNER,FF_ROAD,FF_TYRES,FF_DRIVER,FF_SPIKE,FF_RESET,FF_APPLY,FF_COUNT};
+static int wtShowPreset,wtShowDriver;
+static int wtActions(int *items){
+ int n=0;
+ for(int k=0;k<FF_COUNT;k++){
+  if((k==FF_TYRES&&draft.wheel==FEEL_ORIGINAL)||(k==FF_DRIVER&&!wtShowDriver)||(k==FF_SPIKE&&!wtShowPreset))continue;
+  if(items)items[n]=k;
+  n++;
+ }
+ return n;
+}
+static int wtAction(int i){
+ int items[FF_COUNT],n=wtActions(items);
+ return i>=0&&i<n?items[i]:-1;
+}
 static int wtGraphFromBasic;
 static int wtRaiseOK(int slot){
  Wheel *w=&wheels[slot];
@@ -143,10 +159,10 @@ static void wtTuneControl(int back,int select,int delta){
     if(wtRisk.kind!=WT_RESTORE)wtRemember(w);
   }
   SDL_UnlockJoysticks();
-  wtRisk.to=0;page=wtRisk.origin;row=page==WHEEL_TUNE?6:0;
+  wtRisk.to=0;page=wtRisk.origin;row=page==WHEEL_TUNE?6:page==WHEEL_BASIC?FF_STRENGTH:0;
   return;
  }
- if(((page==WHEEL_TUNE&&row==6)||(page==WHEEL_BASIC&&!row))&&!back&&(select||delta)){
+ if(((page==WHEEL_TUNE&&row==6)||(page==WHEEL_BASIC&&row==FF_STRENGTH))&&!back&&(select||delta)){
   int slot=pad_slot(driver_id());
   wheelStop();
   SDL_LockJoysticks();
@@ -167,12 +183,16 @@ static void wtTuneControl(int back,int select,int delta){
  WTControl *o=&draft.output;
  int d=delta?delta:select;
  if(page==WHEEL_BASIC){
-  if(row>=1&&row<=3&&d){
-   int *v=&draft.trim[row-1];*v=SDL_clamp(*v+d,-10,10);
-  }else if(row==4&&d&&draft.wheel!=1){
+  int action=wtAction(row);
+  if(!d)return;
+  if(action==FF_MODE){
+   draft.wheel=draft.wheel==FEEL_ORIGINAL?FEEL_PHYSICS:FEEL_ORIGINAL;
+   wtSpikeDraft=0;
+  }else if(action>=FF_CENTRE&&action<=FF_ROAD){
+   int *v=&draft.trim[action-FF_CENTRE];*v=SDL_clamp(*v+d,-10,10);
+  }else if(action==FF_TYRES){
    draft.tyreFeel=SDL_clamp(draft.tyreFeel+d,0,4);
-  }else if(row==5&&select){wtGraphFromBasic=1;page=WHEEL_GRAPH;row=0;}
-  else if(row==6&&select){page=WHEEL_LAB;row=0;}
+  }
   return;
  }
  if(page==WHEEL_GRAPH){
@@ -263,7 +283,7 @@ static void wtDrawHud(void){
  glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glPopAttrib();glUseProgram(program);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fb);
 }
 static int or_count(void){
- if(page==WHEEL_BASIC)return 11;
+ if(page==WHEEL_BASIC)return wtActions(NULL);
  if(page==WHEEL_RISK)return 2;
  if(page==WHEEL_TUNE)return 8;
  if(page==WHEEL_GUIDE)return guide.step<3?1:3;
@@ -276,10 +296,10 @@ static int or_count(void){
  if(page==TIME_TRIAL)return 8;
  if(page==HOME)return (split_id?8:14)+canReturn+canRetry;
  if(page==KEYS&&!split_id)return OR_KEYS+2;
- const int rows[]={11,11,11,PAD_COUNT+4,2,2,16,4,4,9,9,7,16,7,5,8,0,6};return rows[page];
+ const int rows[]={11,11,11,PAD_COUNT+4,2,2,12,4,4,9,9,7,16,7,5,8,0,6};return rows[page];
 }
-static int or_step(void){return page==WHEEL_BASIC?32:page==INPUT_TEST?37:page==INPUT_CAL?39:page==ARCADE?36:page==WHEEL_COMPARE?45:page==WHEEL_TUNE?40:page==WHEEL_GUIDE?47:page==WHEEL_GRAPH?47:page==WHEEL_LAB?23:page==TIME_TRIAL?32:split_id&&page==HOME?41:page==MIXER?43:page==DETAIL?49:page==KEYS?(split_id?36:31):page==PAD?29:page==COAST?26:page==VIDEO?35:page==PERFORMANCE?43:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?25:72;}
-static int or_top(void){return page==WHEEL_BASIC?194:page==INPUT_TEST?506:page==INPUT_CAL?311: page==WHEEL_COMPARE?312:page==WHEEL_RISK?390:page==WHEEL_TUNE?220:page==WHEEL_GRAPH?447:page==WHEEL_GUIDE?(guide.step<3?482:398):page==WHEEL_LAB?197:page==FEEDBACK?158:page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:split_id&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
+static int or_step(void){return page==WHEEL_BASIC?370/or_count():page==INPUT_TEST?37:page==INPUT_CAL?39:page==ARCADE?36:page==WHEEL_COMPARE?45:page==WHEEL_TUNE?40:page==WHEEL_GUIDE?47:page==WHEEL_GRAPH?47:page==WHEEL_LAB?23:page==TIME_TRIAL?32:split_id&&page==HOME?41:page==MIXER?43:page==DETAIL?49:page==KEYS?(split_id?36:31):page==PAD?29:page==COAST?26:page==VIDEO?35:page==PERFORMANCE?43:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?33:72;}
+static int or_top(void){return page==WHEEL_BASIC?182:page==INPUT_TEST?506:page==INPUT_CAL?311: page==WHEEL_COMPARE?312:page==WHEEL_RISK?390:page==WHEEL_TUNE?220:page==WHEEL_GRAPH?447:page==WHEEL_GUIDE?(guide.step<3?482:398):page==WHEEL_LAB?197:page==FEEDBACK?158:page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:split_id&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
 static int or_hit(int x,int y,int *dir){
  int w,h;SDL_GetWindowSize(g_win.win,&w,&h);
  float scale=fminf(w/960.f,h/650.f);if(scale<=0)return -1;
@@ -292,22 +312,22 @@ static const wchar_t *wtMethodName(int i){
  return i==WT_DIRECT?L"Direct Drive":i==WT_ENHANCED?L"Enhanced":L"Classic";
 }
 static const wchar_t *or_label(int i,wchar_t *v){
- if(page==HOME&&wtActive&&i==canRetry+(split_id?3:4))return L"Wheel FFB & drivers";
+ if(page==HOME&&wtActive&&i==canRetry+(split_id?3:4))return L"Force feedback";
  if(page==WHEEL_BASIC){
-  static const wchar_t *names[]={L"Race strength",L"Centring",L"Corner resistance",L"Road effects",L"Tyre feel",L"Force graph",L"Advanced",L"Drivers & feedback",L"Spike  /  MOZA R12",L"Reset mix",L"Apply settings"};
-  if(!i){
-   Wheel *w=&wheels[pad_slot(driver_id())];
+  static const wchar_t *names[]={L"Mode",L"Race strength",L"Centring",L"Corner resistance",L"Road effects",L"Tyre feel",L"Driver change",L"Spike  /  MOZA R12",L"Reset mix",L"Apply settings"};
+  static const wchar_t *levels[]={L"Off",L"Light",L"Medium",L"Strong",L"Max"};
+  int k=wtAction(i);
+  if(k==FF_MODE)wcscpy(v,draft.wheel==FEEL_ORIGINAL?L"Original":L"Enhanced");
+  else if(k==FF_STRENGTH){
+   int slot=pad_slot(driver_id());
    if(!wt.gain||SDL_AtomicGet(&wheelCut))wcscpy(v,L"Off");
-   else if(!wheelReady(pad_slot(driver_id())))wcscpy(v,L"Unavailable");
-   else swprintf(v,64,L"%d%%",wtRaceCap(w));
-  }else if(i<=3)swprintf(v,64,L"%d%%",100+10*draft.trim[i-1]);
-  else if(i==4){
-   static const wchar_t *levels[]={L"Off",L"Light",L"Medium",L"Strong",L"Advanced"};
-   wcscpy(v,draft.wheel==1?L"Original":levels[draft.tyreFeel]);
-  }
-  if(i==8&&!wtSpikeAvailable(pad_slot(driver_id())))return L"Spike  /  Requires MOZA R12";
-  if(i==8&&wtSpikeDraft)return L"Spike  /  R12 preset loaded";
-  return names[i];
+   else if(!wheelReady(slot))wcscpy(v,L"Unavailable");
+   else swprintf(v,64,L"%d%%",wtRaceCap(&wheels[slot]));
+  }else if(k>=FF_CENTRE&&k<=FF_ROAD)swprintf(v,64,L"%d%%",100+10*draft.trim[k-FF_CENTRE]);
+  else if(k==FF_TYRES)wcscpy(v,levels[draft.tyreFeel]);
+  else if(k==FF_DRIVER)wcscpy(v,draft.shared?L"One wheel":L"Automatic");
+  else if(k==FF_SPIKE&&wtSpikeDraft)return L"Spike  /  R12 preset loaded";
+  return names[k];
  }
  if(page==WHEEL_RISK)return i?(wtRisk.kind==WT_RESTORE?L"Accept risk and restore strength":L"I accept the risk. Raise limit"):L"Keep current limit";
  if(page==WHEEL_TUNE){
@@ -369,7 +389,7 @@ static const wchar_t *or_label(int i,wchar_t *v){
  {L"Steer left",L"Steer right",L"Accelerate",L"Brake",L"Insert coin",L"Start",L"Shift up",L"Shift down",L"View",L"Test (operator)",L"Service (operator)",L"Restore defaults",L"Apply settings"},
  {L"Steering",L"Steering dead zone",L"Accelerate",L"Brake",L"Insert coin",L"Arcade start",L"Extra pause button",L"View",L"Shift up",L"Shift down",L"Previous track",L"Next track",L"Restore defaults",L"Apply settings"},
  {L"Go back",L"Yes, exit game"},{L"On next launch",L"Restart now"},
- {L"Driver change",L"Wheel feedback",L"Steering force",L"Vibration master",L"Gear shift",L"Drift",L"Collision",L"Road surface",L"Impulse triggers",L"Test vibration",L"Test triggers",L"Wheel tuning",L"Test spring",L"Wheel FFB / Basic",L"Restore defaults",L"Apply settings"},
+ {L"Driver change",L"Steering vibration",L"Vibration master",L"Gear shift",L"Drift",L"Collision",L"Road surface",L"Impulse triggers",L"Test vibration",L"Test triggers",L"Restore defaults",L"Apply settings"},
  {L"Display profile",L"Intensity",L"Restore defaults",L"Apply settings"},
  {L"Select track",L"Jump to Custom Radio",L"Play & resume",L"Stop music & resume"},
  {L"Free play",L"Difficulty",L"Starting time",L"Cabinet region",L"Motion notice",L"15 continuous courses",L"Attract sound",L"Input test",L"Calibration settings",L"Restore defaults",L"Apply settings"},
@@ -446,16 +466,10 @@ static const wchar_t *or_label(int i,wchar_t *v){
  }
  if(page==RADIO && i==0)swprintf(v,64,L"%02d / %02d",radioTrack+1,15+fileCount);
  if(page==FEEDBACK){
-  if(i==13)wcscpy(v,wtMethodName(draft.output.method));
-  if(i==11){
-   const wchar_t *names[]={L"Auto",L"Base",L"Centre",L"Road",L"Both"};
-   wcscpy(v,names[draft.ffbTune]);
-  }
-  if(i>=4&&i<=8)swprintf(v,64,L"%d%%",draft.haptic[i-4]*10);
+  if(i>=3&&i<=7)swprintf(v,64,L"%d%%",draft.haptic[i-3]*10);
   if(!i&&pair)return split_keyboard?L"P1 pad   /   P2 keyboard":L"Two controllers";
-  if(i==0)wcscpy(v,draft.shared?L"One pad":L"Automatic");
-  if(i==1)wcscpy(v,draft.wheel==1?L"Original":draft.wheel==2?L"Combined":L"Physics");
-  if(i==2||i==3)swprintf(v,64,L"%d%%",10*(i==2?draft.force:draft.vibration));
+  if(!i)wcscpy(v,draft.shared?L"One pad":L"Automatic");
+  if(i==1||i==2)swprintf(v,64,L"%d%%",10*(i==1?draft.force:draft.vibration));
  }
  if(page==TUBE){
   const wchar_t *profiles[]={L"Off",L"Arcade CRT",L"Soft CRT",L"Sharp CRT",L"SD 29\" FST",L"DX 46\""};
@@ -523,7 +537,7 @@ static const wchar_t *wtLastResult(int status){
 }
 static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  if(page==TIME_TRIAL){taPanel(dc,title,item,hint);return;}
- const wchar_t *titles[]={L"Pit stop",L"Graphics",L"Keyboard",L"Controller",L"Exit to desktop?",L"Settings saved",L"Drivers & feedback",L"CRT shaders",L"Jukebox",L"Arcade settings",L"Audio mixer",L"Road records",L"Deluxe graphics",L"Advanced graphics",L"Performance",L"Scene detail",L"Controller rescue",L"Dynamic Camera",L"",L"FFB / Advanced",L"FFB test",L"Input test",L"Calibration",L"Wheel tuning",L"Calibration",L"Force graph",L"Force warning",L"Wheel FFB / Basic"};
+ const wchar_t *titles[]={L"Pit stop",L"Graphics",L"Keyboard",L"Controller",L"Exit to desktop?",L"Settings saved",L"Drivers & feedback",L"CRT shaders",L"Jukebox",L"Arcade settings",L"Audio mixer",L"Road records",L"Deluxe graphics",L"Advanced graphics",L"Performance",L"Scene detail",L"Controller rescue",L"Dynamic Camera",L"",L"FFB / Advanced",L"FFB test",L"Input test",L"Calibration",L"Wheel tuning",L"Calibration",L"Force graph",L"Force warning",L"Force feedback"};
  if(returnChoice==2)titles[QUIT_GAME]=L"Restart Race?";
  else if(returnChoice)titles[QUIT_GAME]=L"Back to Start Menu?";
  if(split_id&&page==HOME)titles[HOME]=L"Versus pit stop";
@@ -543,32 +557,35 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
    pause_text(dc,hint,49,194,sub,ice);
  }
  if(page==WHEEL_BASIC){
-  const wchar_t *tips[]={L"FFB strength   /   5% steps   /   F8 cuts output",L"Return near centre and at low speed",L"Steering load in faster bends",L"Surface texture and kerbs",L"Load in bends and release in slides",L"Peak command and clipping history",L"Method, response, tyres and tests",L"Driver, gamepad and force source",L"Spike     /     180 degrees     /     200% boost",L"Restore the three mix sliders",L"Save mix and return to Pit stop"};
-  int slot=pad_slot(driver_id());
-  pause_text(dc,hint,34,98,tips[row],ice);
-  const wchar_t *help=L"100% mix = stock response. Race strength caps the total.";
-  if(!row)help=!wt.gain?L"FFB off. Press W in the launcher to set a startup limit.":
-   SDL_AtomicGet(&wheelCut)?L"F8 cut output. Restart to enable forces.":
-   wheels[slot].model==WT_LINK?L"Simucube Link stays locked at 5%.":
-   !wtRaiseOK(slot)?L"Connect a supported wheel and enable FFB first.":
-   wtRaceCap(&wheels[slot])==100?L"Maximum command. Left lowers and saves.":
-   L"Left lowers. Right opens the warning.";
-  if(!row&&wt.gain&&wheels[slot].model!=WT_LINK&&wtRaiseOK(slot)){
-   swprintf(sub,128,L"Profile %d   /   Start %d%%   /   Changes saved after confirmation",wtProfileSlot+1,wt.gain);
-   int saved=wtReadRace(wheels[slot].model);
-   if(saved>wtRaceCap(&wheels[slot]))swprintf(sub,128,L"Profile %d   /   Enter restores %d%% after confirmation",wtProfileSlot+1,saved);
-   if(wtRaceCap(&wheels[slot])<100)help=sub;
+  const wchar_t *tips[]={L"Choose your driving feel",L"Total force during a race",L"Return to centre at low speed",L"Steering weight in bends",L"Kerbs and road texture",L"Grip and release in a slide",L"Taking turns at the wheel",L"Spike's steering preset",L"Restore the three mix sliders",L"Save and return to Pit stop"};
+  int k=wtAction(row),slot=pad_slot(driver_id());
+  pause_text(dc,hint,34,98,tips[k],ice);
+  const wchar_t *help=L"100% is the standard mix. Race strength caps the total.";
+  if(k==FF_MODE)help=draft.wheel==FEEL_ORIGINAL?
+    (!bootBoard?L"Arcade forces. Restart after applying this mode.":L"Steering and impacts from the arcade game."):
+    L"Feel the road, cornering load and changes in grip.";
+  if(k==FF_STRENGTH){
+   help=!wt.gain?L"Enable FFB in wheel setup before starting the game.":
+    SDL_AtomicGet(&wheelCut)?L"Output stopped. Restart to enable forces.":
+    wheels[slot].model==WT_LINK?L"Simucube Link stays locked at 5%.":
+    !wtRaiseOK(slot)?L"Check your wheel and apply settings to retry.":
+    wtRaceCap(&wheels[slot])==100?L"Maximum. Left lowers and saves immediately.":
+    L"Left lowers now. Right asks before raising by 5%.";
+   if(wtRaiseOK(slot)){
+    int saved=wtReadRace(wheels[slot].model);
+    if(saved>wtRaceCap(&wheels[slot])){
+     swprintf(sub,128,L"Enter to review saved strength (%d%%). Right adds 5%%.",saved);
+     help=sub;
+    }
+   }
   }
-  if(row==2)help=draft.wheel==1?L"Original uses arcade forces. Try Physics for tyres.":
-   L"Raise for heavier turns. Road effects stay separate.";
-  if(row==4)help=draft.wheel==1?L"Select Physics in Drivers & feedback to enable tyres.":
-   L"Try Medium first. Choose Apply settings to save.";
-  if(row==5)help=L"Red marks clipped commands. Gold tick = race strength.";
-  if(row==6)help=L"After a method change, confirm saved strength again.";
-  if(row==8)help=!wtSpikeAvailable(slot)?L"Only available on a verified MOZA R12.":
-    wtSpikeDraft?L"Apply to save mix. Confirm 70% separately or stay low.":L"Enter loads the mix. Match 180 degrees in Pit House.";
+  if(k==FF_TYRES)help=L"Stronger feedback as the tyres approach the limit.";
+  if(k==FF_DRIVER)help=L"Share one wheel or switch devices between drivers.";
+  if(k==FF_SPIKE)help=wtSpikeDraft?L"Apply to save. Confirm 70% separately or stay low.":L"Use 180 degrees in Pit House. Enter loads the mix.";
+  if(k==FF_RESET)help=L"Restore centring, corner and road to 100%.";
+  if(k==FF_APPLY)help=L"Race strength is saved separately when confirmed.";
   if(wtSaveFailed)help=L"Could not save strength. Check write access to Local.";
-  pause_text(dc,hint,39,149,help,gold);
+  pause_text(dc,hint,39,144,help,gold);
  }
  if(page==WHEEL_RISK){
   swprintf(sub,128,wtRisk.kind==WT_SPIKE?L"Spike R12    /    %d%%  to  %d%%":wtRisk.kind==WT_RESTORE?L"Saved strength    /    %d%%  to  %d%%":L"Race force limit    /    %d%%  to  %d%%",wtRisk.from,wtRisk.to);
@@ -699,23 +716,10 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
    pause_text(dc,hint,39,166,sub,ice);
  }
  if(page==FEEDBACK){
-   int seat=pad_slot(driver_id());
-   const wchar_t *status=SDL_AtomicGet(&wheelCut)?L"Output cut":!wtPad(g_pad[seat])?L"No wheel":
-    !wt.gain?L"FFB off":wheelReady(seat)?L"Ready":L"Unavailable";
-   swprintf(sub,128,L"Applied %ls   /   %ls   /   Limit %d%%   /   Boost %d%%",wtMethodName(current.output.method),status,wtRaceCap(&wheels[seat]),100+25*current.output.boost);
+   swprintf(sub,128,L"%ls   /   Driver %d",g_pad[0]&&g_pad[1]?L"2 pads":g_pad[0]||g_pad[1]?L"1 pad":L"No pad",driver_id()+1);
    pause_text(dc,hint,39,135,sub,gold);
-   swprintf(sub,128,L"%ls  /  D%d  /  %ls",g_pad[0]&&g_pad[1]?L"2 pads":g_pad[0]||g_pad[1]?L"1 pad":L"No pad",driver_id()+1,
-       testResult==1?L"Pulse sent":testResult==2?L"Rumble unavailable":testResult==3?L"Trigger pulse sent":testResult==4?L"Triggers unavailable":testResult==5?L"Increase trigger strength":row==8||row==10?L"Requires supported triggers":
-       draft.wheel==1&&(row==4||row==5)?L"Not used by Original wheel feedback":L"Adjust strength");
-   if(row==1)swprintf(sub,128,L"%ls%ls",draft.wheel==1?L"Steering wheels: the arcade game's own forces":draft.wheel==2?L"Steering wheels: physics plus the arcade's knocks":L"Steering wheels: forces from the car",draft.wheel&&!bootBoard?L"  /  Restart":L"");
-   if(row==11){
-    const wchar_t *tune[]={L"G29 / G920 / G923 / T300 use Both",L"Use the 05 response curve",L"More return force near centre",L"More texture on rough ground",L"Centre and road together"};
-    wcscpy(sub,draft.wheel==1?L"Use Physics or Combined to tune":tune[draft.ffbTune]);
-   }
-   if(row==13)wcscpy(sub,L"Race strength, mix, Advanced and force graph");
-   if(row==12||(wtActive&&(row==2||row==3||row==9)&&wtPad(g_pad[pad_slot(driver_id())])))
-     wheelFeedbackHint(sub,pad_slot(driver_id()),row,testResult,row==12?draft.force:draft.vibration);
-   pause_text(dc,hint,34,98,sub,ice);
+   pause_text(dc,hint,34,98,testResult==1?L"Pulse sent":testResult==2?L"Rumble unavailable":testResult==3?L"Trigger pulse sent":
+       testResult==4?L"Triggers unavailable":testResult==5?L"Increase trigger strength":row==7||row==9?L"Requires supported triggers":L"Gamepad vibration",ice);
  }
  if(page==PAD)pause_text(dc,hint,34,98,L"Start pauses and resumes a race",ice);
  if(page==TUBE)pause_text(dc,hint,34,98,L"Applied on resume",ice);
@@ -778,7 +782,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
     pause_text(dc,item,51,cy,label,on?navy:white);
     if(v[0]){
       bandValue(dc,item,y,v,on?navy:ice);
-      if((page>=FEEDBACK&&page!=RECORDS&&!(page==LENS&&!i)&&!(page==FEEDBACK&&i==13)&&!(page==WHEEL_LAB&&i>=1&&i<=3&&!draft.output.method))||page==VIDEO||(page==PAD&&i<2)){
+      if((page>=FEEDBACK&&page!=RECORDS&&!(page==LENS&&!i)&&!(page==WHEEL_BASIC&&wtAction(i)==FF_STRENGTH&&(!wtRaiseOK(pad_slot(driver_id()))))&&!(page==WHEEL_LAB&&i>=1&&i<=3&&!draft.output.method))||page==VIDEO||(page==PAD&&i<2)){
         pause_text(dc,item,W-259,cy,L"<",on?navy:ice);pause_text(dc,item,W-69,cy,L">",on?navy:ice);
       }
     }else if(on)pause_text(dc,item,W-69,cy,L">",navy);
@@ -786,6 +790,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  const wchar_t *msg=L"Enter / A   Select                 Esc / B   Back";
  if(page==HOME)msg=!split_id&&pending()?L"Restart to apply pending settings.":L"Enter / A   Select                 Esc / B   Resume";
  if(page>=FEEDBACK||page==VIDEO)msg=L"Left / right   Adjust       Enter / A   Select       Esc / B   Cancel";
+ if(page==WHEEL_BASIC)msg=L"Left / right   Adjust     A   Select     B   Back     F8   Stop FFB";
  if(page==INPUT_TEST)msg=L"Try your controls     /     Esc or B   Back";
  if(page==INPUT_CAL)msg=L"Left / right   Adjust       Enter / A   Select       Esc / B   Cancel";
  if(page==WHEEL_RISK)msg=L"Up / down   Choose       Enter / A   Confirm       Esc / B   Cancel";

@@ -7,10 +7,10 @@ TEST I SEX STEG
 2. Fäst ratten, välj låg kraft i drivrutinen och ha nödstopp nära.
    Start.exe → W. Kontrollera styrning och pedaler utan kraft.
    På CSL DD växlar Tab mellan enheterna. Spara rätt val med Enter.
-3. Efter kalibreringen väljer F startstyrka. Börja med 5 % och
-   spara med Enter. Kontrollera Wheel Test 18 i Local/runtime.log.
-4. Kör Single Player med Physics och samma rattutslag
-   som i drivrutinen. KD3 använder Direct Drive. Välj Tyre feel → Medium och Apply settings.
+3. F slår av eller på FFB. När du aktiverar FFB börjar du på 5 %.
+   Spara med Enter. Kontrollera Wheel Test 18 i Local/runtime.log.
+4. Kör Single Player. Öppna Paus → Force feedback och välj Enhanced.
+   Prova Tyre feel → Medium och välj Apply settings.
 5. Testa en kurva. Vill du ha mer motstånd, höj Corner resistance
    ett steg och spara. Kör samma kurva igen med samma hastighet.
 6. Om ratten känns förutsägbar kan du jämföra två nivåer på Race
@@ -34,8 +34,8 @@ har separata versus-p1.previous.log och versus-p2.previous.log.
 
 FRÅN RATTEST 17
 KD3 i PC-läge (10f5:7130) använder DirectInput för styrningens X-axel.
-I FFB Lab är bara metod 3 tillgänglig. Spelet visar Direct Drive även
-om en äldre inställning angav Enhanced. Basens centrering lämnas orörd.
+I FFB Lab används metod 3. Spelet väljer gränssnitt automatiskt.
+Basens centrering lämnas orörd.
 Vi kände kurva, kantsten och räcke i ett fristående test med 10 % som
 gräns. FFB har också fungerat under ett lopp på en KD3. Ha K: DRIVE STOP nära.
 På vår ratt visade inmatningstestet axel 0 för ratten, 3 för gas och
@@ -50,16 +50,16 @@ förinställningen. B ändrar enskilda val. Spara med Enter.
 
 FRÅN RATTEST 16
 Spelet minns Race strength per ratt och profil (1, 2, 3).
-Vid start eller byte av metod måste du bekräfta en högre nivå igen.
+Vid start eller ny anslutning måste du bekräfta en högre styrka.
 Vänta minst en sekund och välj andra raden med Enter eller A.
 Esc eller B behåller den lägre nivån. Enter på Race strength
 öppnar frågan igen. Vänster sänker och sparar den nya nivån.
 
-MOZA R12 har ett nytt val under Paus > Wheel FFB & drivers.
+På en identifierad MOZA R12 finns ett förval under Paus → Force feedback.
 Välj Spike / MOZA R12 och Apply settings. Kontrollera 180 grader i
 Pit House. Mixen gäller spelet generellt och använder 200 % boost.
 70 % Race strength kräver separat bekräftelse. Börja med låg kraft.
-Däckkänslan lättar vid längre sladdar. Enhanced och Direct Drive
+Däckkänslan lättar vid längre sladdar. Enhanced
 ger riktade stötar vid kontakt med bilar och räcken.
 
 FRÅN RATTEST 15
@@ -67,7 +67,7 @@ Vanlig asfalt slår inte längre ut däckkänslan. Sandvibrationer
 avtar när du är tillbaka på vägen. Med Corner resistance över
 100 % kommer motståndet tidigare i svaga kurvor. Tyre feel
 finns i grundmenyn. Original använder arkadens egna krafter.
-Med aktiv ratt öppnar Paus → Wheel FFB & drivers den enkla menyn.
+Med aktiv ratt öppnar Paus → Force feedback den gemensamma menyn.
 Race strength gäller bara lopp. Höger begär fem procentenheter till.
 Läs varningen och bekräfta varje höjning separat. Vänster sänker.
 En godkänd ratt kan nå 100 % av kommandot. Börja lågt. Starka krafter
@@ -75,8 +75,8 @@ kan skada dig. Ha nödstoppet nära. F8 stoppar spelets krafter.
 Simucube Link har kvar 5 %. Ny anslutning återställer startgränsen.
 Centring, Corner resistance och Road effects justerar mixen var för sig.
 100 % motsvarar tidigare mix. Apply settings sparar mixen.
-Force graph visar toppar och klippning i spelets signal.
-Advanced öppnar metodval, finjustering och tester.
+Original använder arkadens styrkort. Starta om när spelet ber om det.
+Enhanced beräknar rattkrafterna från bilen och ger valet Tyre feel.
 
 KOM IGÅNG
 • Packa upp i en ny skrivbar mapp. Håll testet separat från RC4.
@@ -91,12 +91,12 @@ KOM IGÅNG
 FLER TESTVERKTYG
 - Starta Scan-Inputs.cmd utan motortest. Välj ratt med Tab, vrid den
   lite och prova pedalerna var för sig. S sparar en lokal rapport.
-- MOZA R3 använder Enhanced om ingen metod redan sparats.
+- MOZA R3 använder normalt Enhanced.
   Använd låg styrka och ha nödstoppet till hands.
 - Separat knappanel efter kalibrering. X byter enhet och rensar
   panelens bindningar i utkastet. V binder panelen. B binder ratten.
   Esc avslutar knappvalet och Enter i förhandsvisningen sparar.
-- Simucube Link kräver verifierad X-axel och Direct Drive. Använd
+- Simucube Link kräver verifierad X-axel via DirectInput. Använd
   Safe mode. Metod 3 i labbet med grundnivå 2 %. Spelet tillåter 0 eller 5 %.
 • FFB-Lab.exe kan köras helt separat utan spelfiler. Stäng spelet först.
   Välj låg styrka i drivrutinen och börja med verktygets gräns på 2 %.
@@ -120,62 +120,6 @@ B öppnar knappvalen. Enter / A på rad två bekräftar menyval och byter
 vy i loppet. Lediga POV-riktningar upp och ned kan användas i menyerna
 även när växelpaddlarna är mappade. Börja med låg styrka och FFB av.
 
-KALIBRERING OCH KRAFTGRAF
-• Kalibrera först axlarna med W i startprogrammet och med FFB av.
-  Välj Physics eller Combined i Drivers & feedback. Öppna Wheel FFB / Basic
-  → Advanced, välj Enhanced eller Direct Drive och gå till Tuning
-  & force limit. F8 stänger av spelets rattkrafter för hela sessionen.
-• Välj Calibration wizard. Bekräfta mittläget, sedan 90° åt vänster
-  och 90° åt höger från mitten. Kontrollera resultatet mot drivrutinen.
-  Guiden uppskattar hela rattutslaget och lämnar drivrutinen orörd.
-• Try spring once är frivilligt. Börja med låg styrka i drivrutinen
-  och 5 % gräns i startprogrammet. Håll ratten strax utanför mitten.
-  Testet varar högst 0,6 s och begär högst 5 %. Avbryt med F8 om
-  ratten drar från mitten. Välj minsta kännbara kompensation.
-• Guiden föreslår en responskurva och börjar med noll kompensation.
-  Keep in setup behåller förslaget och Esc avbryter. Välj Apply settings
-  i Wheel setup för att spara. Använd en separat mapp för äldre versioner.
-• Adaptive minimum kräver Minimum force över noll. Dynamic damping
-  påverkar motståndet i fart. Soft lock ökar motståndet under de sista
-  10 procenten av spelets styrutslag. Det är inget mekaniskt stopp.
-• Prova Tyre feel → Advanced i samma kurva med och utan sladd.
-  Däckgreppet uppskattas från spelets styrning, fart och sladdvinkel.
-• Force graph visar styrkraft i turkos, centrering i guld, vibration
-  i vitt och kraftgränsen i rosa. Värdena visar spelets kommandon.
-  Välj Live graph in race om du vill följa dem medan du kör.
-• Direct Drive uppdaterar en pågående effekt om drivrutinen tillåter
-  det. Titta efter live updates i loggen. Classic använder som tidigare
-  rattens egna effekter. Däckkänsla och graf fungerar även i Classic.
-
-TIDIGARE RATTFUNKTIONER
-• Enhanced väljs för kända Logitech- och Thrustmaster-profiler om inget
-  metodval redan har sparats. Spelets kraft är av som förval.
-• T300RS, G29, G920, G923 och RS50 har knappförslag för kända enheter.
-  Efter kalibrering laddar M förslaget. B ger manuell mappning.
-  Kontrollera knapparna på din ratt och spara med Enter.
-• Pausa och välj Wheel FFB & drivers → Advanced.
-  Den gula raden visar tillämpad metod och rattstatus.
-  Prova Centring strength på 100 och 125 % i samma kurva.
-  Reglaget går från 50 till 200 % och påverkar bara centreringen i loppet.
-• Compare methods visar drivrutinens svar för varje metod. Välj med
-  vänster/höger. Starta Test spring eller Test vibration med Enter.
-  Testrutan mäter inte den fysiska kraften. Esc återställer körläget.
-  Välj Use in setup och sedan Apply settings för att spara ett byte.
-• Korta kantstenskontakter klingar av under 90 ms i Enhanced och
-  Direct Drive med Physics eller Combined. Testa både ett och två hjul.
-
-ÖVRIGA RATTINSTÄLLNINGAR
-• Välj PC-läge på Logitech RS50 eller MOZA R12 före start. Tryck W.
-  Välj basen med Tab, separata pedaler med J och växelspak med K.
-  Granska enheterna i Local\Wheel-check.txt om F inte ger 5 %.
-• Öppna Wheel FFB & drivers → Advanced i pausmenyn.
-  Classic behåller tidigare rattkänsla. Enhanced beräknar fjädern
-  i spelet. Direct Drive använder DirectInput för en samlad kraft.
-• Om styrningen känns svag, prova FFB boost på 125 % i samma kurva.
-  Välj Apply settings. Reglaget gäller alla rattar under körning.
-  100 % ger ursprunglig styrka. Förstärkningen avtar mot krafttaket.
-  Testpulsen, fjädertestet och gränsen i startprogrammet är oförändrade.
-
 TIDIGARE FÖRBÄTTRINGAR
 • Vid en knappkrock visar B vilken funktion som redan har knappen.
   Tryck igen för att flytta den eller Enter för att hoppa över
@@ -193,8 +137,8 @@ INSTÄLLNINGAR
 • J väljer pedaler i rattbasen eller en separat USB-enhet och startar
   om kalibreringen. K i förhandsvisningen väljer USB-växelspak.
   Tryck S och lär in uppväxling, neutralläge och nedväxling.
-• T öppnar finjustering. Ändra rattutslag, dödzoner, centrering,
-  dämpning och FFB-gräns med pilarna. 50 % ger fullt rattutslag i
+• T öppnar finjustering. Ändra rattutslag och dödzoner med pilarna.
+  Med 50 % rattutslag når du fullt styrutslag i
   spelet efter halva den kalibrerade rörelsen. Enter går tillbaka.
 • E skriver över Local\Wheel-share.txt med vald profil. I läser in
   filen för samma modell och pedaltyp utan att aktivera FFB.
@@ -230,18 +174,15 @@ KALIBRERING I STARTMENYN
 
 FORCE FEEDBACK
 • Kör först med spelets krafter av. Vid test, gå in i Wheel setup igen.
-  F växlar mellan av, 5 %, 10 % och 20 %. Börja med 5 % och spara
+  F aktiverar FFB med 5 % från avstängt läge eller stänger av. Spara
   med Enter. Gränsen gäller spelets signal, inte uppmätt vridmoment.
   Rattens drivrutin kan ha egen centrering.
 • F8 avbryter spelets rattkrafter för den pågående spelprocessen.
   Välj Off med F och spara i Wheel setup innan du startar ett nytt spel
   om du vill att de ska förbli av. Avbryt om krafterna går åt fel håll.
-• Under pausmenyns Drivers & feedback finns styrka och tre lägen.
-  Physics beräknar effekter från bilen. Original använder arkadspelets
-  kommandon. Combined blandar dem. Original och Combined kan kräva
-  omstart. Om drivrutinen saknar stöd går det att köra utan rattkrafter.
-• Detta är ett hårdvarutest. Stödet har inte verifierats med en fysisk
-  ratt. Det gäller en ratt åt gången.
+• Alla kraftreglage finns i Paus → Force feedback. Välj mellan
+  Original och Enhanced. Höjningar av Race strength kräver bekräftelse.
+  Testpulsen finns bara i FFB-Lab.exe och ändrar inte spelets inställningar.
 
 ANTECKNA GÄRNA
 Modell, Windows-version, drivrutin, om staplarna visar rätt,

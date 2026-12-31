@@ -174,7 +174,7 @@ static void simulateRS50(int pid,const char *name){
  calibrate(&d,w,p);
  assert(d.p.keys[0]==9&&d.p.keys[7]==7);
  d.p.keys[0]=21;
- const int gains[]={5,10,20,0,5};
+ const int gains[]={5,0,5,0,5};
  for(int i=0;i<5;i++){wtCycleOutput(&d);assert(d.p.gain==gains[i]);}
  assert(wtSaveAt(guid,&d.p,0)&&wtInstall(guid,&d.p)&&wt.gain==5);
  wtProfiles(slots,&d,guid,8,wi);

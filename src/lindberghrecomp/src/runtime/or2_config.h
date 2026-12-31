@@ -17,7 +17,7 @@ static WTControl wtForDisk(WTControl out){
  return out;
 }
 static int wtMethodFor(int model,int method){
- return model==WT_KD3?WT_DIRECT:method;
+ return model==WT_KD3||model==WT_LINK?WT_DIRECT:method;
 }
 static int wtNewMethod(int model){
  switch(model){
@@ -339,6 +339,8 @@ void or2_load(void){
      fprintf(stderr,"[or2-settings] invalid profile, using defaults\n");
    }
  }
+ /* Migrate the retired combined source. Preserve existing device tuning. */
+ if(current.wheel==2)current.wheel=0;
  arcade_free=current.freeplay;arcade_level=current.level;bootRegion=current.region;bootDisplay=current.display;
  char code[2]={(char)('0'+bootRegion),0};
  _putenv_s("LINDBERGH_REGION",code);_putenv_s("LINDBERGH_COUNTRY",code);
