@@ -246,7 +246,49 @@ static void h_atan2f(CPU *c) { RETF(atan2f(guest_arg_f(c, 0), guest_arg_f(c, 1))
 static void h_fmodf(CPU *c)  { RETF(fmodf(guest_arg_f(c, 0), guest_arg_f(c, 1))); }
 static void h_sqrt(CPU *c)   { RETF(sqrt(guest_arg_d(c, 0))); }
 static void h_sqrtf(CPU *c)  { RETF(sqrtf(guest_arg_f(c, 0))); }
-static void h_srand(CPU *c)  { srand(A32(0)); RET(0); }
+/* The guest normalizes rand() by 2^31. The Windows CRT only returns
+ * 15 bits, collapsing e.g. tyre smoke lifetime to its five-tick minimum.
+ * Match the board's default glibc sequence, including the implicit seed
+ * of one. Keep this stream separate from the host and shared by guest
+ * threads. The unsigned addition intentionally wraps at 32 bits. */
+static pthread_mutex_t guest_rand_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t guest_rand_state[31];
+static unsigned guest_rand_pos = 31; /* unseeded */
+
+static uint32_t guest_rand_step(void) {
+    unsigned i = guest_rand_pos;
+    unsigned lag = i < 3 ? i + 28 : i - 3;
+    guest_rand_pos = i == 30 ? 0 : i + 1;
+    guest_rand_state[i] += guest_rand_state[lag];
+    return guest_rand_state[i] >> 1;
+}
+
+static void guest_rand_seed(uint32_t seed) {
+    int64_t word = (int32_t)(seed ? seed : 1);
+    guest_rand_state[0] = (uint32_t)word;
+    for (unsigned i = 1; i < 31; ++i) {
+        word = (word * 16807) % 2147483647;
+        if (word < 0) word += 2147483647;
+        guest_rand_state[i] = (uint32_t)word;
+    }
+    guest_rand_pos = 3;
+    for (unsigned i = 0; i < 310; ++i) guest_rand_step();
+}
+
+static void h_srand(CPU *c) {
+    pthread_mutex_lock(&guest_rand_lock);
+    guest_rand_seed(A32(0));
+    pthread_mutex_unlock(&guest_rand_lock);
+    RET(0);
+}
+
+static void h_rand(CPU *c) {
+    pthread_mutex_lock(&guest_rand_lock);
+    if (guest_rand_pos == 31) guest_rand_seed(1);
+    uint32_t value = guest_rand_step();
+    pthread_mutex_unlock(&guest_rand_lock);
+    RET(value);
+}
 /* Guest pointers are checked before they reach a CRT function. A null here
  * is not a crash in the guest's world - it is on Windows, and a silent one. */
 static void h_clearerr(CPU *c) { if (AFILE(0)) clearerr(AFILE(0)); RET(0); }
@@ -695,7 +737,6 @@ static void h_getenv(CPU *c)
     RET(guest_strdup_static(v));
 }
 static void h_getpid(CPU *c) { (void)c; RET(1); }
-static void h_rand  (CPU *c) { (void)c; RET(rand()); }
 
 static void h_abort(CPU *c)
 {
