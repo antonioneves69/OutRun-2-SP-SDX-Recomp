@@ -31,7 +31,7 @@
 enum {W_CONSTANT,W_SPRING,W_DAMPER,W_SINE,W_COUNT};
 enum {GROUND_KERB=0x8014,GROUND_ROUGH=0x2000008,GROUND_EDGE=0x800,GROUND_OUT=GROUND_ROUGH|GROUND_EDGE};
 /* Constant: + pushes right. Centre: -1 left .. 1 right. The rest: 0..1. */
-typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre,pace,assist,position;int clipped;} WheelForces;
+typedef struct {float constant,spring,saturation,centre,damper,sine,period,terrain;int race;float tyre,pace,assist,position;int clipped,contact;} WheelForces;
 static float unit(float v){return fminf(1,fmaxf(0,v));}
 #include "or2_torque.h"
 enum { WT_SAMPLES=160 };
@@ -43,7 +43,9 @@ typedef struct {
  WTFilter filter;
  WTControl control;
  int requested,driver,hasTrace,lastKind,needsSoftware;
- int raceLimit; /* Volatile override for this open device. Never part of a profile. */
+ int raceLimit; /* Active override is never read directly from disk. */
+ unsigned binding;
+ int restoreChecked;
  float axisPeak,wavePeak,tracePeak,lastAngle;
  Uint32 testTick;
  float testPower;
@@ -143,12 +145,17 @@ static void wheelOpenAs(int slot,WTControl output){
  if(split_id&&slot!=split_id-1)return;
  if(!wtPad(g_pad[slot])||SDL_AtomicGet(&wheelCut))return;
  Wheel *w=&wheels[slot];
+ static unsigned serial;
+ w->binding=++serial;
  w->control=output;w->driver=-1;
  int method=w->control.method;
  int vid=SDL_JoystickGetVendor(joy),pid=SDL_JoystickGetProduct(joy);
  int ix=-1;
  for(int j=0;j<SDL_NumJoysticks();j++)if(SDL_JoystickGetDeviceInstanceID(j)==SDL_JoystickInstanceID(joy)){ix=j;break;}
  w->model=wtDeviceModel(ix,1);
+ /* Honour a lower preference, including mute, before the first race tick. */
+ int preferred=wtReadRace(w->model);
+ if(preferred>=0&&preferred<wt.gain)w->raceLimit=preferred?preferred:-1;
  /* The rotation wizard can suggest a curve with forces disabled. */
  if(!wt.gain){fprintf(stderr,"[wheel] game FFB off, driver centring unchanged / %04x:%04x / %s\n",vid,pid,
     !wtCanForce(ix)?"ID blocked or no actuator":"check W > F in launcher");return;}
@@ -702,8 +709,8 @@ static void shake(WheelForces *f,float strength,float period){
 /* The page's defaults give the original tuning, 100% of each effect. */
 static float share(int value,int normal){return (float)value/normal;}
 /* A steering cue, not measured tyre slip. The guest supplies car slide
-   angle, speed and road flags. Use small angles before the drift assist
-   intervenes, let go at larger slip, then hand full drifts back to it.
+   angle, speed and road flags. Keep the release through sustained drifts.
+   Only reduce the drift assist when the driver enabled Tyre feel.
    No extra constant force, virtual centre, oscillator or motor output. */
 static float wtEase(float a,float b,float v){
  float x=unit((v-a)/(b-a));
@@ -718,7 +725,7 @@ static float wtTyreCue(const WheelFrame *s,float dt,float slide,int hit){
   feel.flex=feel.priorSteer=feel.trail=0;return 0;
  }
  float steer=fabsf(s->steering),slip=fabsf(slide);
- float turn=wtEase(.005f,.085f,steer);
+ float turn=wtEase(.004f,.065f,steer);
  float speed=wtEase(24.f,155.f,c->speed);
  float load=turn*(.55f+.45f*wtEase(.25f,3.0f,slip));
  float release=wtEase(3.0f,9.0f,slip);
@@ -729,7 +736,7 @@ static float wtTyreCue(const WheelFrame *s,float dt,float slide,int hit){
    /* Grip estimate from the available steering, speed, car slip and
       contact flags. No individual front tyre forces in this snapshot.
       Relaxation delays initial load, then trail falls before full drift. */
-   float demand=turn*(.35f+.65f*wtEase(.015f,.22f,steer));
+   float demand=turn*(.50f+.50f*wtEase(.015f,.16f,steer));
    float scrub=wtEase(2.f,8.f,slip);
    float loadTarget=demand*(1.f-.25f*wtEase(.01f,.12f,feel.priorSteer-steer));
    feel.trail+=(loadTarget-feel.trail)*(-expm1f(-dt/(loadTarget>feel.trail?.060f:.025f)));
@@ -739,7 +746,7 @@ static float wtTyreCue(const WheelFrame *s,float dt,float slide,int hit){
  }
  float tau=target<feel.flex?.039f:.075f;
  feel.flex+=(target-feel.flex)*(-expm1f(-dt/tau));
- float gate=wtEase(.003f,.025f,steer)*(1-wtEase(12.f,23.f,slip));
+ float gate=wtEase(.003f,.025f,steer);
  return (s->tyreFeel==4?1.f:s->tyreFeel/3.f)*gate*feel.flex;
 }
 /* Split baseline return and corner load smoothly. Both share the original
@@ -860,6 +867,7 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
   push+=gearing*.10f*feel.shiftSign*sinf((now-feel.shiftAt)*6.2831853f/100);
  if(feel.impactAt&&now-feel.impactAt<500){
   float age=(now-feel.impactAt)/1000.f;
+  f.contact=s->method&&s->source==FEEL_PHYSICS&&impacts>0&&age<.3f;
   /* Swing back once so the knock is felt even when it starts in the same
      direction as the spring. A head-on hit has no side, so keep it softer. */
   if(s->method){
@@ -875,7 +883,16 @@ static WheelForces raceForces(const WheelFrame *s,Uint32 now,float dt,const Boar
  }
  /* Pages 12 to 15 are the road's, the others knocks. + is left there. */
  if(board&&board->page>=0)push-=board->level*(board->page>=12?road*.35f:impacts*.5f);
- f.tyre=wtTyreCue(s,dt,feel.slide,hit);
+ f.tyre=wtTyreCue(s,dt,feel.slide,hit||bump||wall);
+ /* Don't let the +.25 drift spring cancel the release. Preserve some
+    countersteer and ease the target back towards centre during long slides. */
+ if(f.tyre<0&&sliding>0){
+  float release=unit(-f.tyre/.42f)*sliding;
+  float driftPart=drift*.25f*sliding;
+  float keep=1.f-release*driftPart/fmaxf(.001f,driftPart+steer*(.10f+.45f*powf(pace,.7f)));
+  f.spring*=keep;f.saturation*=keep;
+  f.centre*=1.f-.8f*release;
+ }
  f.position=wheel;f.pace=pace;f.assist=unit(steer);
  f.constant=push;
  if(f.sine!=f.terrain||hit)f.terrain=0;
@@ -894,7 +911,7 @@ static WheelForces menuForces(const WheelFrame *s,Uint32 now){
   feel.moves=moves;feel.choices=choices;
  }
  Uint32 age=now-feel.notchAt;
- if(feel.notchAt&&age<60){
+ if(!s->menu&&feel.notchAt&&age<60){
   float v=master*(feel.choice?.12f:.08f);
   if(age<(feel.choice?50u:35u))f.constant=v*feel.notchSign;
   shake(&f,v*.6f,feel.choice?25:15);
@@ -1172,7 +1189,9 @@ static void wheel_effects(void){
  wtRaceBoundary(race,retry_loading(),focus);
  focus=wtActive&&wtPower();
  WheelFrame s={.seat={-1,-1},.slot=slot,.race=race,.menu=mode==10||mode==13};
- s.source=or2_board_on()&&!or2_board_starting()?current.wheel:FEEL_PHYSICS;
+ /* Use cabinet menu feel when available. Physics otherwise holds a
+    steady light spring during selection without extra selection knocks. */
+ s.source=or2_board_on()&&!or2_board_starting()?(s.menu&&!race?FEEL_ORIGINAL:current.wheel):FEEL_PHYSICS;
  if(g_pad[slot]&&wheelReady(slot))s.seat[slot]=seat;
  /* On the cabinet the other seat's wheel moves too. */
  if(s.source==FEEL_ORIGINAL&&!split_id&&!current.shared&&g_pad[0]&&g_pad[!slot]&&wheelReady(!slot))s.seat[!slot]=!seat;
@@ -1219,8 +1238,9 @@ static void wheel_effects(void){
   /* The edge of our box the other car's corners crossed, and the edge of
      its box ours did. It is found the way GetEventWork finds it. */
   int flank=0;unsigned id=rd32(car+0xe84),other=0;
-  if(id<0x191)other=rd32(GVA(0x82745e4)+id*0x38);
-  for(int k=0;k<4;k++){
+  if((rd8(car+6)&1)&&id<0x191)other=rd32(GVA(0x82745e4)+id*0x38);
+  if(other<0x10000||other>0xaffff000u)other=0;
+  for(int k=0;(rd8(car+6)&1)&&k<4;k++){
    unsigned box=k==0?car+0x528:k==1?car+0x5fc:!other?0:k==2?other+0x528:other+0x714;
    if(!box||(k==1&&rd8(car+0x4e9)<1)||(k==3&&rd8(other+0x4e9)<2))continue;
    int hit[4],edge[4];

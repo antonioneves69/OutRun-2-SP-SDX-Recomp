@@ -115,6 +115,11 @@ static void simulate(int baseID,int pedalID){
  assert(wtCanForce(wi)&&!wtCanForce(pi));
  assert(wtFind()==wi); /* ignore CRP2 even if enumerated first */
  assert(wtSaveAt(guid,&d.p,0)&&wtInstall(guid,&d.p));
+ assert(SetEnvironmentVariableA("OR2_WHEEL_GUID",guid));
+ wtFromLauncher();assert(wtProfileSlot==0&&wtWriteRace(WT_R12,70));
+ char pref[MAX_PATH];assert(wtRacePath(pref,WT_R12));
+ wtActive=0;wtProfileSlot=-1;wtFromLauncher();
+ assert(wtActive&&wtProfileSlot==0&&wtReadRace(WT_R12)==70&&wt.gain==5);
  SDL_GameController *pad=SDL_GameControllerOpen(wi);
  assert(wt.gain==5);assert(pad&&wtPad(pad)&&!wtIndex(pi)&&wtIndex(wi));
  assert(wtTrigger(pad,1)==0); /* brake held on first connection */
@@ -138,6 +143,8 @@ static void simulate(int baseID,int pedalID){
  wtChooseDevice(d.p.pedals,1,guid,"");assert(!*d.p.pedals);
  d.stage=0;d.crp=0;calibrate(&d,w,NULL);
  assert(wtSaveAt(guid,&d.p,1)&&wtInstall(guid,&d.p));
+ wtFromLauncher();assert(wtProfileSlot==1&&wtReadRace(WT_R12)<0);
+ assert(!remove(pref)&&SetEnvironmentVariableA("OR2_WHEEL_GUID",NULL));
  wtProfiles(slots,&d,guid,8,wi);assert(d.slot==1&&!*d.p.pedals&&d.stage==5);
  setAxis(w,6,-32768);assert(!wtTrigger(pad,1)&&!wtTrigger(pad,0));
  setAxis(w,6,12000);setAxis(w,4,-32768);

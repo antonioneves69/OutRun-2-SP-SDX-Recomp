@@ -1404,7 +1404,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    fprintf(stderr,"[wheel] SDX Wheel Test 15 / 0.8.0-rc5-wheel15 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
+    fprintf(stderr,"[wheel] SDX Wheel Test 16 / 0.8.0-rc5-wheel16 / requested source %d tuning %d tyre feel %d\n",current.wheel,current.ffbTune,current.tyreFeel);
     for(int i=0;i<SDL_NumJoysticks();i++)if(wtModel(i)==WT_LINK){
         if(!SDL_WasInit(SDL_INIT_HAPTIC))SDL_InitSubSystem(SDL_INIT_HAPTIC);
         break;
@@ -2789,7 +2789,9 @@ static int hotd4_pause_loop(int w, int h)
     int entryTAA=0;
     canRetry=inRace()&&(!pair||pair->racing[2-split_id]);canReturn=getenv("OR2_LAUNCHED")!=NULL;returnChoice=0;
     if(!split_id){load_book();save_book();}draft=current;page=lostPads()?RESCUE:operatorPanel&&!pair?ARCADE:HOME;row=orListen=saveError=0;
-    operatorPanel=0;
+    operatorPanel=0;wtSpikeDraft=0;
+    int restoreOnly=wtStartupPrompt&&page==HOME&&wtOffer(pad_slot(driver_id()),0);
+    wtStartupPrompt=0;
     ready = ready && pause_panel(&menu);
 
     int action = PAUSE_UNAVAILABLE;
@@ -2852,6 +2854,8 @@ static int hotd4_pause_loop(int w, int h)
                (e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)||
                (e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_F8))){
                 wtTuneControl(1,0,0);
+                restoreOnly=0;
+                pause_panel(&menu);pause_draw(&menu);
             }
             if(wtBoxEvent(&e))continue;
             int select=0,back=0,move=0,delta=0,redraw=0;
@@ -2995,7 +2999,13 @@ static int hotd4_pause_loop(int w, int h)
             }else if(page==FEEDBACK&&row==13&&select){
                 stop_motors();beforeWheelLab=draft;basicFromHome=0;page=WHEEL_BASIC;row=0;
             }else if(page==WHEEL_BASIC&&back){
-                draft=beforeWheelLab;page=basicFromHome?HOME:FEEDBACK;row=basicFromHome?quitRow:13;
+                wtSpikeDraft=0;draft=beforeWheelLab;page=basicFromHome?HOME:FEEDBACK;row=basicFromHome?quitRow:13;
+            }else if(page==WHEEL_BASIC&&row==8&&select){
+                int slot=pad_slot(driver_id());
+                if(wtSpikeAvailable(slot)){
+                    wtSpikeSetup(&draft);wtSpikeDraft=wheels[slot].binding;
+                    row=or_count()-1;
+                }
             }else if(page==WHEEL_BASIC&&row==7&&select){
                 page=FEEDBACK;row=1;
             }else if(page==WHEEL_BASIC&&row<7){
@@ -3004,6 +3014,7 @@ static int hotd4_pause_loop(int w, int h)
                 page=WHEEL_TUNE;row=0;
             }else if(page==WHEEL_TUNE||page==WHEEL_GUIDE||page==WHEEL_GRAPH||page==WHEEL_RISK){
                 wtTuneControl(back,select,delta);
+                if(restoreOnly&&page==HOME&&!wtSaveFailed)break;
             }else if(page==WHEEL_COMPARE){
                 if(back||(select&&(row==3||row==4))){
                     if(!back&&row==3)draft.output.method=comparison.method;
@@ -3046,10 +3057,16 @@ static int hotd4_pause_loop(int w, int h)
             }else if(page==RECORDS){
                 if(select){page=HOME;row=9+canRetry;}
             }else if(select && row==or_count()-1){
-                stop_motors();if(!commit_settings())saveError=1;
+                int wheelApply=page==FEEDBACK||page==WHEEL_BASIC||page==WHEEL_LAB;
+                int driverSlot=pad_slot(driver_id());
+                int spike=wheelApply&&wtSpikeDraft;
+                stop_motors();
+                if(spike&&(wtSpikeDraft!=wheels[driverSlot].binding||!wtSpikeAvailable(driverSlot)))saveError=1;
+                else if(!commit_settings())saveError=1;
                 else{
                   if(page==FEEDBACK||page==WHEEL_BASIC||page==WHEEL_LAB){
                    wtApplyMethod(1);
+                   wtSpikeDraft=0;
                    fprintf(stderr,"[wheel] centring strength %d%% / requested output %d / ready %d\n",
                        wtReturnPercent(current.output),current.output.method,wheelReady(pad_slot(driver_id())));
                    fprintf(stderr,"[wheel] curve %d adaptive %d damping %d soft lock %d tyre %d\n",
@@ -3060,6 +3077,7 @@ static int hotd4_pause_loop(int w, int h)
                   if(current.refresh){checkOutput();flowInit();}
                   glProgramEnvParameter4fARB(GL_FRAGMENT_PROGRAM_ARB,31,or2_bloom,0,0,0);
                   page=((page==VIDEO||page==ARCADE)&&pending())||((page==FEEDBACK||page==WHEEL_BASIC||page==WHEEL_LAB)&&!split_id&&wheelPending())?RELOAD:HOME;row=0;
+                  if(wheelApply&&page==HOME)wtOffer(driverSlot,spike);
                 }
             }else if(select && row==or_count()-2){
                 if(page==DETAIL)memset(draft.detail,0,sizeof draft.detail);
@@ -3291,6 +3309,21 @@ static void frame_gl(void *arg)
 
 #ifdef HOTD4_DESKTOP_PAUSE
         if(lostPads())g_pause_requested=1;
+        if(!g_pause_requested&&wtActive&&wt.gain&&g_frame>=4){
+            int slot=pad_slot(driver_id());
+            Wheel *w=&wheels[slot];
+            if(!w->restoreChecked&&wheelReady(slot)&&wtPower()){
+                if(w->model<=WT_GENERIC||w->model==WT_LINK)w->restoreChecked=1;
+                else if(wtRaiseOK(slot)){
+                    int saved=wtReadRace(w->model);
+                    if(saved>wtRaceCap(w)){wtStartupPrompt=1;g_pause_requested=1;}
+                    else{
+                        if(saved>=0&&saved<wtRaceCap(w)){wheelStop();SDL_LockJoysticks();wtChangeRaceCap(w,saved);SDL_UnlockJoysticks();}
+                        w->restoreChecked=1;
+                    }
+                }
+            }
+        }
         if(g_pause_requested&&pair&&InterlockedCompareExchange(&pair->pause,split_id,0)!=0)g_pause_requested=0;
         if (g_pause_requested) {
             g_pause_requested = 0;

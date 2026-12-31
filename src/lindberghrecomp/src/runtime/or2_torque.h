@@ -120,7 +120,15 @@ static WTMix wtMix(WTFilter *f,int model,WTControl o,const WheelForces *in,
    if(axis*pos>0)axis*=1.f-unit((fabsf(pos)-.90f)*10.f);
    axis+=lock;
  }
- float scale=wtAmplitude(cap,fabsf(axis)+road,in->race?o.boost:0);
+ /* At full lock a hit and the end stop can need the same headroom.
+    Compress those peaks together, retaining direction and relative texture.
+    Keep the limiter indicator for all over-budget requests. */
+ float request=fabsf(axis)+road;
+ float scale=wtAmplitude(cap,request,in->race?o.boost:0);
+ if(in->race&&in->contact&&request>.78f){
+   float peak=.78f+.22f*(request-.78f)/(.22f+request-.78f);
+   scale=wtAmplitude(cap,peak,o.boost)*peak/request;
+ }
  r.torque=axis*scale;r.wave=road*scale;
  r.axis=r.torque;r.road=r.wave;r.centering=wtClamp(centre+lock)*scale;
  r.limited=fabsf(axis)+road>1.f||in->clipped;

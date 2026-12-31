@@ -1,4 +1,4 @@
-"""Exercise Wheel Test 15 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
+"""Exercise Wheel Test 16 against mock SDL and DirectInput devices. Requires GCC and SDL2 headers.
 Run python src/check_wheel.py with the kit's MinGW bin directory on PATH.
 No SDL library, game files, graphics driver or physical controller required.
 """
@@ -694,7 +694,7 @@ static void tyreTests(void){
  assert(drop>0&&drop<b);
  for(int i=0;i<20;i++)drop=wtTyreCue(&s,.01f,10,0);
  assert(drop<-.39f&&drop>=-.421f);
- assert(!wtTyreCue(&s,.01f,32,0));
+ assert(wtTyreCue(&s,.01f,32,0)<-.39f);
  s.steering=0;assert(!wtTyreCue(&s,.01f,2,0));s.steering=.12f;
  for(int k=0;k<11;k++){
   WheelFrame q=s;feel.flex=.20f;
@@ -790,8 +790,98 @@ static int page,row;
 #define pad_slot(d) 0
 #define SDL_JoystickGetAxis(j,axis) simulatedSteer
 """
+c += r"""
+#undef fprintf
+enum {WT_SLOTS=3};
+static int wtEntry;
+static int wtPath(char *p,const char *g){sprintf(p,"Wheel-%s.ini",g);return 1;}
+"""
+c += cut(inputs,"static int wtProfileSlot=", "static void wtFromLauncher(")
 c += cut(panel, "static struct {WTControl original;", "static void wtDrawHud(")
 c += r"""
+static void wt16Tests(void){
+ Wheel *w=reset(WT_R12,20,0);
+ wtActive=1;wtProfileSlot=0;wtEntry=1;connected=1;wrongDevice=0;
+ strcpy(wtGuid,"0123456789abcdef0123456789abcdef");
+ w->binding=7;
+ assert(!wtWriteRace(WT_LINK,70)&&!wtWriteRace(WT_GENERIC,20));
+ assert(!wtWriteRace(WT_R12,101)&&!wtWriteRace(WT_R12,22)&&!wtWriteRace(WT_R12,-5));
+ for(int i=0;i<3;i++){wtProfileSlot=i;assert(wtWriteRace(WT_R12,70-15*i));}
+ for(int i=0;i<3;i++){wtProfileSlot=i;assert(wtReadRace(WT_R12)==70-15*i);}
+ wtProfileSlot=0;
+ assert(wtReadRace(WT_R3)<0);wtEntry=2;assert(wtReadRace(WT_R12)<0);wtEntry=1;
+ wtGuid[0]='9';assert(wtReadRace(WT_R12)<0);wtGuid[0]='0';
+ assert(wtOffer(0,0)&&page==WHEEL_RISK&&!row&&wtRisk.to==70&&wtRaceCap(w)==20);
+ now+=1100;wtTuneControl(0,1,0);assert(page==HOME&&wtRaceCap(w)==20&&!wtOffer(0,0));
+ for(int k=0;k<8;k++){
+  w->restoreChecked=0;assert(wtOffer(0,0));row=1;
+  now+=k?1100:900;
+  if(k==1)w->binding++;
+  if(k==2)wheelCut.value=1;
+  if(k==3)wrongDevice=1;
+  if(k==4)foreground=0;
+  if(k==5)wtProfileSlot=2;
+  if(k==6)connected=0;
+  wtTuneControl(0,1,0);
+  assert(wtRaceCap(w)==(k==7?70:20));
+  wheelCut.value=wrongDevice=wtProfileSlot=0;foreground=connected=1;
+ }
+ assert(wtReadRace(WT_R12)==70);
+ page=WHEEL_BASIC;row=0;wtTuneControl(0,0,-1);
+ assert(wtReadRace(WT_R12)==65&&wtRaceCap(w)==65);
+ w->raceLimit=0;w->restoreChecked=0;w->binding++;
+ assert(wtOffer(0,0)&&wtRisk.to==65&&wtRaceCap(w)==20);
+ wtTuneControl(1,0,0);
+ assert(wtWriteRace(WT_R12,5));w->restoreChecked=0;
+ assert(!wtOffer(0,0)&&wtRaceCap(w)==5);
+ assert(wtWriteRace(WT_R12,0));w->restoreChecked=0;
+ assert(!wtOffer(0,0)&&!wtRaceCap(w));
+ char path[MAX_PATH];assert(wtRacePath(path,WT_R12));FILE *bad=fopen(path,"wb");assert(bad);
+ fputs("SDX-Race-1 0123456789abcdef0123456789abcdef 0 1 12 70\njunk",bad);fclose(bad);
+ assert(wtReadRace(WT_R12)<0);
+ draft=defaults;wtSpikeSetup(&draft);
+ assert(draft.force==10&&draft.vibration==7&&draft.wheel==0&&draft.tyreFeel==3);
+ assert(wtDegrees(WT_R12,draft.output)==180&&draft.output.curve==3&&draft.output.centre==2);
+ assert(draft.output.boost==4&&draft.output.method==WT_ENHANCED&&draft.output.stop==2);
+ assert(wtOffer(0,1)&&wtRisk.to==70&&!wtRaceCap(w));
+ row=1;now+=1200;wtTuneControl(0,1,0);assert(wtRaceCap(w)==70&&wtReadRace(WT_R12)==70);
+ w->model=WT_R3;assert(!wtSpikeAvailable(0));
+ wtActive=0;wtProfileSlot=-1;wtEntry=0;wtSaveFailed=0;
+ WTFilter f={0};WTControl ctrl={.method=WT_ENHANCED,.boost=4};
+ WheelForces contact={.race=1,.contact=1,.period=25,.constant=1.f};
+ for(int cap=5;cap<=100;cap+=5){
+  float prev=0;
+  for(int n=0;n<=100;n++){
+   contact.sine=n*.01f;
+   WTMix r=wtMix(&f,WT_R12,ctrl,&contact,0,now,now,0,cap*.01f,0);
+   assert(r.torque+r.wave>prev&&r.torque+r.wave<=cap*.01f&&r.torque>0);
+   assert(n==0||r.limited);prev=r.torque+r.wave;
+  }
+ }
+ puts("PASS WT16: 3 profiles, write/read, incorrect model, GUID, USB collection, malformed file, stale consent, F8, rebind, mute, R12 preset");
+ for(int model=0;model<2;model++)for(int dir=-1;dir<=1;dir+=2){
+  int type=model?WT_FANATEC:WT_R12;
+  wtDefaults(&wt,type);wt.gain=20;
+  WTControl opt=draft.output;
+  if(model){opt.rotation=2;opt.returnGain=5;opt.boost=0;}
+  float loaded=0;
+  for(int j=0;j<4;j++){
+   WheelFrame turn={.race=1,.force=10,.vibration=7,.haptic={7,6,9,5,0},.method=1,
+    .tyreFeel=3,.steering=dir*.12f,.car={.speed=170,.left=0x400,.right=0x400,.slide=dir*(j?30.f+10*j:2.f)}};
+   memset(&feel,0,sizeof feel);feel.slide=feel.lastSlide=turn.car.slide;
+   WTFilter filter={0};WTMix result={0};
+   for(int a=0;a<200;a++){
+    WheelForces in=raceForces(&turn,1000+a*5,.005f,NULL);
+    in.race=1;
+    result=wtMix(&filter,type,opt,&in,turn.steering,1000+a*5,1000+a*5,0,.7f,0);
+    assert(isfinite(result.axis)&&fabsf(result.axis)+result.wave<=.70001f);
+   }
+   if(!j)loaded=fabsf(result.centering);
+   else assert(fabsf(result.centering)<loaded);
+   printf("WT16 %s / %.1f deg slip / centring %.4f, wave %.4f\n",wtPreset(type)->name,turn.car.slide,result.centering,result.wave);
+  }
+ }
+}
 static void wt11Tests(void){
  WTControl o={.method=WT_ENHANCED,.minimum=7,.centre=2,.returnGain=6,.boost=4};
  int count=0;
@@ -949,9 +1039,25 @@ static void wt11Tests(void){
  assert(load>.45f&&slip<-.50f);frame.source=FEEL_ORIGINAL;assert(!wtTyreCue(&frame,.01f,2,0));
  puts("PASS WT11: response curves, adaptive floor, speed damping, soft stop, tyre loading and release");
 }
-int main(void){
+/* Separate processes guard against a false positive from static state. */
+static void wtRestart(const char *scenario){
+ Wheel *w=reset(WT_R12,20,0);
+ wtActive=1;connected=1;wtProfileSlot=1;wtEntry=1;w->binding=1;
+ strcpy(wtGuid,"1234567890abcdef1234567890abcdef");
+ assert(wtRaceCap(w)==20);
+ int preset=!strcmp(scenario,"preset");
+ assert(wtOffer(0,preset)&&page==WHEEL_RISK&&row==0&&wtRisk.to==70);
+ assert(wtRaceCap(w)==20&&wtRisk.kind==(preset?WT_SPIKE:WT_RESTORE));
+ int decline=!strcmp(scenario,"decline");
+ now+=1100;row=!decline;wtTuneControl(0,1,0);
+ assert(page==HOME&&wtRaceCap(w)==(decline?20:70)&&wtReadRace(WT_R12)==70);
+ assert(!wtOffer(0,0));
+ printf("PASS WT16 R12 across processes / %s / active %d%% / remembered 70%%\n",scenario,wtRaceCap(w));
+}
+int main(int argc,char **argv){
+    if(argc==2){wtRestart(argv[1]);return 0;}
     roadTests();transitionTests();wt11Tests();
-    tyreTests();boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
+    wt16Tests();tyreTests();boostTests();directDriveTests();softwareTests();centringTests();kerbTests();comparisonTests();
     outputTests();
     playback();
     int models[]={300,29,920,923,WT_R12,WT_RS50,WT_R3},gains[]={0,5,10,20};
@@ -1011,4 +1117,6 @@ with tempfile.TemporaryDirectory(prefix="sdx-check-") as work:
     subprocess.run([os.environ.get("SDX_GCC","gcc"), "-std=c11", "-O2",
                     "-Werror=implicit-function-declaration", "-o", exe, src, "-I",runtime, "-ldinput8", "-ldxguid", "-luuid", "-lm"],
                    check=True, cwd=work)
+    for action in ('preset','decline','restore'):
+        subprocess.run([exe,action], check=True, cwd=work,timeout=10)
     subprocess.run([exe], check=True, cwd=work)

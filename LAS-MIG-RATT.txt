@@ -1,5 +1,5 @@
-OUTRUN 2 SP SDX     /     RATTEST 15
-Windows x64, experimentell version baserad på Wheel Test 14.
+OUTRUN 2 SP SDX     /     RATTEST 16
+Windows x64, experimentell version baserad på Wheel Test 15.
 
 TEST I SEX STEG
 1. Packa upp Portable-win64 i en ny mapp och kör Setup.cmd.
@@ -8,7 +8,7 @@ TEST I SEX STEG
    Start.exe → W. Kontrollera styrning och pedaler utan kraft.
    På CSL DD växlar Tab mellan enheterna. Spara rätt val med Enter.
 3. Efter kalibreringen väljer F startstyrka. Börja med 5 % och
-   spara med Enter. Kontrollera Wheel Test 15 i Local/runtime.log.
+   spara med Enter. Kontrollera Wheel Test 16 i Local/runtime.log.
 4. Kör Single Player med Physics, Enhanced och samma rattutslag
    som i drivrutinen. Välj Tyre feel → Medium och Apply settings.
 5. Testa en kurva. Vill du ha mer motstånd, höj Corner resistance
@@ -16,7 +16,21 @@ TEST I SEX STEG
 6. Om ratten känns förutsägbar kan du jämföra två nivåer på Race
    strength. Behåll övriga värden. Avbryt vid oväntade rörelser.
 
-NYTT I RATTEST 15
+NYTT I RATTEST 16
+Spelet minns Race strength per ratt och profil (1, 2, 3).
+Vid start eller byte av metod måste du bekräfta en högre nivå igen.
+Vänta minst en sekund och välj andra raden med Enter eller A.
+Esc eller B behåller den lägre nivån. Enter på Race strength
+öppnar frågan igen. Vänster sänker och sparar den nya nivån.
+
+MOZA R12 har ett nytt val under Paus > Wheel FFB & drivers.
+Välj Spike / MOZA R12 och Apply settings. Kontrollera 180 grader i
+Pit House. Mixen gäller spelet generellt och använder 200 % boost.
+70 % Race strength kräver separat bekräftelse. Börja med låg kraft.
+Däckkänslan lättar vid längre sladdar. Enhanced och Direct Drive
+ger riktade stötar vid kontakt med bilar och räcken.
+
+FRÅN RATTEST 15
 Vanlig asfalt slår inte längre ut däckkänslan. Sandvibrationer
 avtar när du är tillbaka på vägen. Med Corner resistance över
 100 % kommer motståndet tidigare i svaga kurvor. Tyre feel

@@ -1,4 +1,4 @@
-SDX   /   WHEEL TEST 15                                  FFB LAB
+SDX   /   WHEEL TEST 16                                  FFB LAB
 
 Windows x64. No game files, previous setup or SDL download required.
 Extract the folder first. Run FFB-Lab.exe. The tool does not read or

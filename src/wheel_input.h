@@ -667,9 +667,43 @@ static int wtGateStep(WTGate *s,int engaged,int gear,int active,unsigned tick,in
  s->last=gear;s->tick=tick;s->wait=6;s->tries++;
  return engaged>gear?1:-1;
 }
+/* Local preference, never a motor enable. Keep it outside shared calibration
+   files. Bind to the profile selected at launch, even if Setup runs again. */
+static int wtProfileSlot=-1;
+static int wtRacePath(char path[MAX_PATH],int model){
+ if(!wtActive||(unsigned)wtProfileSlot>=WT_SLOTS||model<=WT_GENERIC||model==WT_LINK||
+    !wtPath(path,wtGuid))return 0;
+ sprintf(strrchr(path,'.'),".race%d",wtProfileSlot+1);
+ return 1;
+}
+static int wtReadRace(int model){
+ char path[MAX_PATH],line[128],exact[128];
+ if(!wtRacePath(path,model))return -1;
+ FILE *f=fopen(path,"rb");if(!f)return -1;
+ size_t n=fread(line,1,sizeof line,f);
+ int ok=!ferror(f)&&n<sizeof line;fclose(f);
+ if(!ok)return -1;
+ for(int cap=0;cap<=100;cap+=5){
+  int size=snprintf(exact,sizeof exact,"SDX-Race-1 %s %d %d %d %d\n",wtGuid,wtProfileSlot,wtEntry,model,cap);
+  if(size==(int)n&&!memcmp(line,exact,n))return cap;
+ }
+ return -1;
+}
+static int wtWriteRace(int model,int cap){
+ char path[MAX_PATH],tmp[MAX_PATH];
+ if(cap<0||cap>100||cap%5||!wtRacePath(path,model))return 0;
+ snprintf(tmp,sizeof tmp,"%s.%lu.tmp",path,GetCurrentProcessId());
+ FILE *f=fopen(tmp,"wb");if(!f)return 0;
+ int ok=fprintf(f,"SDX-Race-1 %s %d %d %d %d\n",wtGuid,wtProfileSlot,wtEntry,model,cap)>0;
+ if(fclose(f))ok=0;
+ if(ok&&MoveFileExA(tmp,path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return 1;
+ DeleteFileA(tmp);return 0;
+}
 static void wtFromLauncher(void){
- char g[40]={0};WTProfile p;
- if(GetEnvironmentVariableA("OR2_WHEEL_GUID",g,sizeof g)!=32||!wtLoad(g,&p))return;
+ char g[40]={0};WTBank b;
+ if(GetEnvironmentVariableA("OR2_WHEEL_GUID",g,sizeof g)!=32||!wtReadBank(g,&b))return;
+ wtProfileSlot=b.selected;
+ WTProfile p=b.slot[b.selected];
  if(wtInstall(g,&p))fprintf(stderr,"[wheel] profile loaded, preferred split seat %d, output limit %d%%\n",p.seat+1,wt.gain);
 }
 #endif
