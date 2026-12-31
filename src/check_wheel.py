@@ -19,6 +19,14 @@ def cut(source, begin, end):
     return source[start:source.index(end, start)] + '\n'
 
 
+# SDL must take its device back before DirectInput does. The mocks below do not
+# run wheelOpenAs, so check the order in the source.
+opening = cut(wheel, "static void wheelOpenAs(", "static void wheelOpen(int slot)")
+direct = cut(opening, "if(method==WT_DIRECT){", "SDL_WasInit(SDL_INIT_HAPTIC)")
+assert opening.index("wheelClose(slot);") < opening.index(direct[:24])
+assert 0 < direct.index("SDL_JoystickUpdate();") < direct.index("wtDIOpen("), "SDL would take the wheel back"
+
+
 c = r"""
 #define COBJMACROS
 #include <windows.h>

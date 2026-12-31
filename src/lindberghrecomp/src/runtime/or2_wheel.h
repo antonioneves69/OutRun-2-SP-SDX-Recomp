@@ -185,6 +185,11 @@ static void wheelOpenAs(int slot,WTControl output){
   if((!wtIdentify(vid,pid,NULL)&&w->model!=WT_RS50)||wt.steer!=0||wt.right<=wt.left||!SDL_GetWindowWMInfo(g_win.win,&info)){
    fprintf(stderr,"[wheel] DirectInput needs a recognised device with calibrated X steering\n");return;
   }
+  /* The last to acquire has exclusive control. Closing SDL's haptic let go of
+     its device, and SDL would take that back at its next update. The first
+     force is then refused as not exclusive (80040205). Let SDL go first. */
+  SDL_JoystickUpdate();
+  if(!SDL_JoystickGetAttached(joy))return;
   SDL_LockJoysticks();
   if(wheelThreadStart())wtDIOpen(&w->native,info.info.win.window,vid,pid,SDL_JoystickPath(joy));
   SDL_UnlockJoysticks();return;
