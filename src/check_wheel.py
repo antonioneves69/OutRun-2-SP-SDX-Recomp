@@ -353,6 +353,24 @@ static void outputTests(void){
  w=native(1);lost=1;wtMixSend(0,&in,4,.1f,now);assert(acquires==1&&written);
  lost=1;wtMixSend(0,&in,4,.1f,now);assert(acquires==1&&!written&&wheelCut.value);
  w=native(1);axisValue=32767;wtMixSend(0,&in,4,-.1f,now);assert(!written&&wheelCut.value);
+ /* A wheel at rest off centre: DirectInput reads the middle until it moves. */
+ for(int side=-1;side<=1;side+=2){
+  w=native(1);float at=.33f*side;
+  for(int i=0;i<50;i++){now+=10;wtMixSend(0,&in,4,at,now);assert(!written&&!wheelCut.value&&!w->native.starts&&w->native.waiting);}
+  axisValue=(int)(at*32767);now+=10;wtMixSend(0,&in,4,at,now);
+  assert(written*side>0&&!wheelCut.value&&!w->native.waiting);
+  axisValue=0;now+=10;wtMixSend(0,&in,4,at,now);assert(!written&&wheelCut.value); /* back to a dead centre: a fault */
+  /* The first report disagrees: a fault, not a wait. */
+  w=native(1);now+=10;wtMixSend(0,&in,4,at,now);assert(!wheelCut.value);
+  axisValue=-(int)(at*32767);now+=10;wtMixSend(0,&in,4,at,now);assert(!written&&wheelCut.value);
+  /* A match at centre counts as seen. A frozen axis is then a fault. */
+  w=native(1);now+=10;wtMixSend(0,&in,4,.10f*side,now);assert(written&&!wheelCut.value);
+  now+=10;wtMixSend(0,&in,4,at,now);assert(!written&&wheelCut.value);
+  /* Acquired again while at rest: wait again. */
+  w=native(1);w->native.seen=1;lost=1;now+=10;wtMixSend(0,&in,4,at,now);
+  assert(acquires==1&&!written&&!wheelCut.value&&w->native.waiting);
+ }
+ puts("PASS DirectInput waits for the first steering report, then cuts on any mismatch");
  for(int cause=0;cause<5;cause++){
   w=native(0);assert(wheelTest(0,1,6)==3&&written>0);
   now+=100;simulatedSteer=-2500;wtWatchTest();assert(written<0&&written>=-500);

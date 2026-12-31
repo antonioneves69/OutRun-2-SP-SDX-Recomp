@@ -11,6 +11,7 @@ typedef struct {
  int running,lastStatus;
  DWORD statusAt,renewed,renewMs;
  int continuous,byID;
+ int seen,waiting;                /* a real steering position since Acquire */
  LONG previous;
  unsigned starts,updates;
  LONG low,high;
@@ -200,12 +201,24 @@ static int wtDIAxis(WTNative *n,int *raw){
  HRESULT hr=IDirectInputDevice8_Poll(n->device);
  if(FAILED(hr)&&!n->running&&(hr==DIERR_INPUTLOST||hr==DIERR_NOTACQUIRED)){
   if(FAILED(IDirectInputDevice8_Acquire(n->device)))return 0;
+  n->seen=0;
   hr=IDirectInputDevice8_Poll(n->device);
  }
  if(FAILED(hr)||FAILED(IDirectInputDevice8_GetDeviceState(n->device,sizeof state,&state))||
     state.lX<n->low||state.lX>n->high)return 0;
  *raw=(int)(((double)state.lX-n->low)*65535.0/((double)n->high-n->low)+0.5)-32768;
  return 1;
+}
+/* Some wheels report only when they move. Until then DirectInput gives the
+   middle of the range, wherever the wheel is, while SDL knows the position.
+   That is no lost axis: hold the force until the first report. Once a real
+   position or a match has been seen, any mismatch is a fault again. */
+static int wtDIWaiting(WTNative *n,int raw,int match){
+ int wait=!match&&!n->seen&&!n->running&&abs(raw)<=1;
+ if(!wait)n->seen=1;
+ if(wait&&!n->waiting)fprintf(stderr,"[wheel] DirectInput has no steering position yet, no force until the wheel moves\n");
+ if(!wait&&n->waiting)fprintf(stderr,"[wheel] DirectInput steering position received\n");
+ n->waiting=wait;return wait;
 }
 /* Signed game convention is positive right. Never silently retry with an
    indefinite duration or switch to a different device after a failed write. */
